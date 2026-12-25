@@ -8,11 +8,11 @@
   <meta name="theme-color" content="#2563eb" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Study Pulse · Powered by Sany Ltd" />
-  <meta property="og:description" content="Explore 18 world subjects (108 chapters, 469 lessons), 183 world languages, and 160 currencies — plus 60 formulas, step-by-step derivations, and 20 live solvers free for 7 days." />
+  <meta property="og:description" content="Master every subject, ace every exam — 18 world subjects (108 chapters, 469 lessons), 183 languages, 160 currencies, plus 60 formulas, step-by-step derivations &amp; 20 live solvers free for 7 days." />
   <meta property="og:url" content="https://senthilpandian30-cpu.github.io/study-pulse/" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 28 28%27%3E%3Crect width=%2728%27 height=%2728%27 rx=%278%27 fill=%27%232563eb%27/%3E%3Cpath d=%27M7 14h3.5l2-5 3 10 2-5H21%27 stroke=%27%23ffffff%27 stroke-width=%272.2%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 fill=%27none%27/%3E%3C/svg%3E" />
-  <title>Study Pulse · Powered by Sany Ltd — Formulas, Derivations, Flashcards &amp; Quizzes</title>
-  <meta name="description" content="Study across 18 world subjects (108 chapters, 469 lessons), 183 languages, and 160 currencies — plus 60 formulas, step-by-step derivations, and 20 live solvers free for 7 days." />
+  <title>Study Pulse · Powered by Sany Ltd — Master Any Subject, Formula &amp; Exam Faster</title>
+  <meta name="description" content="Turn messy class notes into crystal-clear study guides, flashcards, and timed quizzes in seconds. Explore 18 world subjects (108 chapters, 469 lessons), 183 languages, 160 currencies, plus 60 formulas, step-by-step derivations &amp; 20 live solvers free for 7 days." />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
@@ -103,11 +103,28 @@
     }
 
     .hero-atmosphere {
-      background: radial-gradient(
-        ellipse 68% 58% at 78% 18%,
-        color-mix(in srgb, var(--primary) 9%, transparent),
-        transparent 70%
-      );
+      background:
+        radial-gradient(
+          ellipse 64% 56% at 80% 16%,
+          color-mix(in srgb, var(--primary) 12%, transparent),
+          transparent 68%
+        ),
+        radial-gradient(
+          ellipse 52% 46% at 14% 84%,
+          color-mix(in srgb, var(--chart-2) 8%, transparent),
+          transparent 68%
+        );
+    }
+
+    .text-gradient-accent {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--chart-4) 55%, var(--chart-2) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .cta-glow {
+      box-shadow: 0 8px 24px -6px color-mix(in srgb, var(--primary) 42%, transparent);
     }
 
     .shadow-card {
@@ -716,21 +733,21 @@
       var UI_TRANSLATIONS = {
         en: {
           navSubjects: 'Subjects', navFormulas: 'Formulas', navStudyKit: 'Study Kit', navPricing: 'Pricing', navFaq: 'FAQ',
-          startTrial: 'Start 7-Day Free Trial', startTrialShort: '7 Days Free', trialActiveShort: 'Trial · 7d', trialActiveLong: 'Pro Trial · 7d left', proActive: 'Pro Active',
-          heroKicker: 'Subjects · Chapters · Formulas · Study Kits',
-          heroTitle: 'Every subject, chapter, formula, flashcard & quiz — in any language.',
-          heroSubtitle: 'Explore {s} world subjects ({c}+ chapters, {l}+ lessons) or paste notes in any of {langCount} languages for instant explained guides, flashcards & quizzes on Free. Unlock all {f} formulas, step-by-step derivations & {sol} live solvers free for 7 days.',
-          exploreSubjects: 'Explore All Subjects', exploreVault: 'Explore Formula Vault',
-          tabSubjects: 'Subjects & Chapters ({s})', tabNotes: 'Notes → Study Kit', tabFormulas: 'Formulas & Derivations ({f})',
-          pasteHeading: '1. Paste your notes', clear: 'Clear',
-          pastePlaceholder: 'Paste bullet points, formulas, or class paragraphs in any language — Study Pulse breaks them down and explains each concept clearly...',
-          buildKitBtn: 'Explain & Build Study Kit',
-          outGuide: 'Explained Guide', outDerivations: 'Formulas & Derivations ({n})', outCards: 'Flashcards ({n})', outQuiz: 'Practice Quiz ({n})',
-          copyGuide: 'Copy Guide', exportPrintable: 'Export Printable',
-          subjectsSearchPlaceholder: 'Search any subject, chapter, lesson, or type any topic in the world (e.g. World War, Quantum, DNA, Music, Supply)...',
-          studyLesson: 'Study Lesson →', studyChapter: 'Study Chapter →',
-          howItWorks: 'How it works', pricingTitle: 'Free for 1 week. Simple plans after.', faqTitle: 'Frequently asked questions',
-          shareBtn: 'Share', footerTagline: 'World subjects, chapters, formulas, derivations, flashcards & quizzes in every language.', poweredBy: 'Powered by Sany Ltd'
+          startTrial: 'Claim 7 Days Free', startTrialShort: '7 Days Free', trialActiveShort: 'Trial · 7d', trialActiveLong: 'Pro Trial · 7d Free', proActive: 'Pro Unlocked',
+          heroKicker: 'Your 24/7 Automated Study Engine · 183 Languages',
+          heroTitle: 'Master every subject, ace every exam — in seconds.',
+          heroSubtitle: 'Turn messy notes into crystal-clear explanations, active-recall flashcards, and exam quizzes for free. Explore {s} world subjects ({c} chapters, {l} lessons) in {langCount} languages — and unlock all {f} formulas, step-by-step derivations & {sol} live solvers free for 7 days.',
+          exploreSubjects: 'Browse All Subjects', exploreVault: 'Unlock Formula Vault',
+          tabSubjects: 'Subjects & Chapters ({s})', tabNotes: 'Notes → Study Kit', tabFormulas: 'Formula Vault ({f})',
+          pasteHeading: '1. Drop in your notes', clear: 'Clear',
+          pastePlaceholder: 'Paste lecture notes, textbook lines, or equations in any language — Study Pulse explains every idea simply and builds your cards & quiz instantly...',
+          buildKitBtn: 'Transform Into Study Kit →',
+          outGuide: 'Clear Study Guide', outDerivations: 'Formulas & Derivations ({n})', outCards: 'Flashcards ({n})', outQuiz: 'Exam Quiz ({n})',
+          copyGuide: 'Copy Guide', exportPrintable: 'Print-Ready Sheet',
+          subjectsSearchPlaceholder: 'Search any subject, chapter, or topic in the world (e.g. Quantum, World War, DNA, Supply, Music)...',
+          studyLesson: 'Master Lesson →', studyChapter: 'Master Full Chapter →',
+          howItWorks: 'From raw notes to exam-ready in 3 steps', pricingTitle: 'Try everything free for 7 days. Keep going for less than a snack.', faqTitle: 'Quick answers before you start',
+          shareBtn: 'Share', footerTagline: 'Built to turn every study session into your sharpest score — across 18 world subjects and 183 languages.', poweredBy: 'Powered by Sany Ltd'
         },
         hi: {
           navSubjects: 'विषय', navFormulas: 'सूत्र', navStudyKit: 'स्टडी किट', navPricing: 'प्लान', navFaq: 'FAQ',
@@ -1221,7 +1238,7 @@
           cadence: '/ month',
           shortCadence: '/mo',
           badge: 'Most Popular',
-          desc: 'Unlimited access with one-click cancel anytime.',
+          desc: 'Full Pro power with instant 1-click cancellation anytime.',
           prices: Object.freeze({ USD: 5, INR: 199, EUR: 5, GBP: 4, CAD: 7, AUD: 8, SGD: 7, AED: 19, JPY: 750, KRW: 6900, BRL: 19, MXN: 89, PHP: 149, ZAR: 69, NGN: 2900 }),
           usdValue: 5
         },
@@ -1230,8 +1247,8 @@
           name: 'Exam Season Pass',
           cadence: 'one-time · 90 days',
           shortCadence: ' one-time',
-          badge: '90-Day Access',
-          desc: 'No auto-renewal after your 7-day free trial.',
+          badge: '90-Day Sprint',
+          desc: 'Pay once after your free week — zero auto-renewal, built for finals.',
           prices: Object.freeze({ USD: 9, INR: 349, EUR: 9, GBP: 7, CAD: 12, AUD: 14, SGD: 12, AED: 35, JPY: 1350, KRW: 12500, BRL: 35, MXN: 159, PHP: 269, ZAR: 129, NGN: 5200 }),
           usdValue: 9
         },
@@ -1240,8 +1257,8 @@
           name: 'Yearly Pro',
           cadence: '/ year',
           shortCadence: '/yr',
-          badge: 'Save 52%',
-          desc: 'Best value for every semester and final exam.',
+          badge: 'Best Value · Save 52%',
+          desc: 'Every semester, every midterm, every final — locked at our lowest rate.',
           prices: Object.freeze({ USD: 29, INR: 1199, EUR: 27, GBP: 23, CAD: 39, AUD: 44, SGD: 39, AED: 109, JPY: 4400, KRW: 39900, BRL: 119, MXN: 499, PHP: 899, ZAR: 399, NGN: 16900 }),
           usdValue: 29
         }
@@ -5445,19 +5462,19 @@
 
       var REVIEWS = [
         {
-          quote: 'Every derivation we get tested on is right here step by step — and I can flip straight into flashcards without copying anything.',
+          quote: 'Every derivation on my syllabus is broken down line by line — one tap turns it into flashcards without rewriting a single word.',
           name: 'Ananya M.',
-          meta: 'Grade 12 · Physics & Math'
+          meta: 'Grade 12 · Physics & Mathematics'
         },
         {
-          quote: 'The interactive formula solvers and 60-second timed quiz saved me hours before my algorithms and physics midterms.',
+          quote: 'The live variable solvers and 60-second exam sprints cut my revision time in half before finals. Best study tool I have used.',
           name: 'Rohan K.',
-          meta: 'First-Year CS · Algorithms'
+          meta: 'Computer Science · Algorithms & Physics'
         },
         {
-          quote: 'Tried the 7-day free trial during finals, printed my Chemistry and Bio derivation sheets, and kept Pro all semester.',
+          quote: 'Started the 7-day free trial the night before my Chemistry exam, printed my revision sheets, and kept Pro for the whole term.',
           name: 'Chloe D.',
-          meta: 'Grade 11 · Chemistry & Bio'
+          meta: 'Grade 11 · Chemistry & Biology'
         }
       ];
 
@@ -6867,6 +6884,7 @@
             typeof saved.heroHeadline === 'string' &&
             saved.heroHeadline.trim().length > 0 &&
             saved.heroHeadline !== 'Every formula, derivation, flashcard & quiz — ready in seconds.' &&
+            saved.heroHeadline !== 'Every subject, chapter, formula, flashcard & quiz — in any language.' &&
             saved.heroHeadline !== def.heroHeadline
           );
 
@@ -6912,7 +6930,7 @@
             lang: Object.prototype.hasOwnProperty.call(LANGUAGES, saved.lang) ? saved.lang : 'en',
             currency: Object.prototype.hasOwnProperty.call(CURRENCIES, saved.currency) ? saved.currency : 'USD',
             brandName: brandClean || def.brandName,
-            heroHeadline: headlineClean || def.heroHeadline,
+            heroHeadline: hasCustomHeadline ? headlineClean : def.heroHeadline,
             customHeroHeadline: hasCustomHeadline,
             tier: validTier,
             adsEnabled: typeof saved.adsEnabled === 'boolean' ? saved.adsEnabled : true,
@@ -7436,7 +7454,7 @@
         } else if (state.tier === 'pro') {
           statusControl = '<span class="px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold tint-success whitespace-nowrap">' + escapeHtml(t('proActive')) + '</span>';
         } else {
-          statusControl = '<button type="button" id="header-upgrade-btn" data-action="open-upgrade" class="btn-press px-2 sm:px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-semibold hover:opacity-90 whitespace-nowrap"><span class="sm:hidden">' + escapeHtml(t('startTrialShort')) + '</span><span class="hidden sm:inline">' + escapeHtml(t('startTrial')) + '</span></button>';
+          statusControl = '<button type="button" id="header-upgrade-btn" data-action="open-upgrade" class="btn-press cta-glow px-2 sm:px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-semibold hover:opacity-90 whitespace-nowrap"><span class="sm:hidden">' + escapeHtml(t('startTrialShort')) + '</span><span class="hidden sm:inline">' + escapeHtml(t('startTrial')) + '</span></button>';
         }
 
         var showOwnerNav = state.mode === 'owner' && state.ownerUnlocked;
@@ -7488,8 +7506,8 @@
               '<path d="M10.5 18h15M18 10.5c2.2 2.2 2.2 12.8 0 15M18 10.5c-2.2 2.2-2.2 12.8 0 15" stroke="var(--chart-2)" stroke-width="1.5" />' +
             '</svg>' +
             '<div class="min-w-0 flex-1">' +
-              '<div class="text-sm font-bold truncate">World Subjects, Chapters &amp; Lessons</div>' +
-              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' lessons</div>' +
+              '<div class="text-sm font-bold truncate">Every World Subject, Mapped</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' ready lessons</div>' +
             '</div>' +
           '</div>' +
           '<div class="flex items-center gap-3.5 py-2 border-b border-[var(--border)]">' +
@@ -7498,8 +7516,8 @@
               '<text x="18" y="23" text-anchor="middle" fill="var(--chart-1)" font-size="16" font-weight="700">Σ</text>' +
             '</svg>' +
             '<div class="min-w-0 flex-1">' +
-              '<div class="text-sm font-bold truncate">Formulas &amp; Step-by-Step Derivations</div>' +
-              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + FORMULA_VAULT.length + ' formulas across ' + (SUBJECTS.length - 1) + ' subjects · ' + SOLVER_COUNT + ' live solvers</div>' +
+              '<div class="text-sm font-bold truncate">Formulas, Proofs &amp; Live Solvers</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + FORMULA_VAULT.length + ' step-by-step derivations · ' + SOLVER_COUNT + ' instant calculators</div>' +
             '</div>' +
           '</div>' +
           '<div class="flex items-center gap-3.5 py-2">' +
@@ -7508,8 +7526,8 @@
               '<path d="M12.5 18.5l3.5 3.5 7.5-8" stroke="var(--chart-3)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />' +
             '</svg>' +
             '<div class="min-w-0 flex-1">' +
-              '<div class="text-sm font-bold truncate">Global Study Kits &amp; Timed Quizzes</div>' +
-              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + LANGUAGE_COUNT + ' languages · ' + (state.kit.explainedConcepts ? state.kit.explainedConcepts.length : state.kit.terms.length) + ' concepts in active kit</div>' +
+              '<div class="text-sm font-bold truncate">Instant Kits &amp; 60s Exam Sprints</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + LANGUAGE_COUNT + ' languages · ' + (state.kit.explainedConcepts ? state.kit.explainedConcepts.length : state.kit.terms.length) + ' concepts explained in active kit</div>' +
             '</div>' +
           '</div>'
         );
@@ -7560,11 +7578,11 @@
         var anyTopicCard = q.length >= 2
           ? '<div class="rounded-2xl bg-[var(--card)] border border-[var(--primary)] ring-primary-soft p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
               '<div class="min-w-0">' +
-                '<div class="text-xs font-semibold text-[var(--primary)] uppercase tracking-[0.05em]">Any Topic in the World</div>' +
-                '<div class="text-sm sm:text-base font-bold mt-0.5 truncate">Generate Instant Study Kit for “' + escapeHtml(q) + '”</div>' +
-                '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Builds explained notes, flashcards &amp; practice quizzes automatically — even for niche topics.</p>' +
+                '<div class="text-xs font-semibold text-[var(--primary)] uppercase tracking-[0.05em]">Study Anything on Earth</div>' +
+                '<div class="text-sm sm:text-base font-bold mt-0.5 truncate">Build an Instant Study Kit for “' + escapeHtml(q) + '”</div>' +
+                '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Creates clear explanations, active-recall cards &amp; practice questions in seconds — even for ultra-niche topics.</p>' +
               '</div>' +
-              '<button type="button" data-action="study-any-topic" data-topic="' + escapeHtml(q) + '" class="btn-press px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap shrink-0">Generate Study Kit →</button>' +
+              '<button type="button" data-action="study-any-topic" data-topic="' + escapeHtml(q) + '" class="btn-press px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap shrink-0">Build Instant Kit →</button>' +
             '</div>'
           : '';
 
@@ -7657,10 +7675,10 @@
           '<div class="panel-in space-y-5">' +
             '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
               '<div class="space-y-0.5">' +
-                '<h3 class="text-base sm:text-lg font-bold tracking-[-0.02em]">World Curriculum Explorer</h3>' +
-                '<p class="text-xs sm:text-sm text-[var(--muted-foreground)]">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' structured lessons · Open any lesson or chapter in 1 click.</p>' +
+                '<h3 class="text-base sm:text-lg font-bold tracking-[-0.02em]">Explore the World Curriculum</h3>' +
+                '<p class="text-xs sm:text-sm text-[var(--muted-foreground)]">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' crisp lessons — launch a full study kit in one tap.</p>' +
               '</div>' +
-              '<span class="px-3 py-1 rounded-full text-xs font-semibold tint-success whitespace-nowrap self-start sm:self-auto">' + LANGUAGE_COUNT + ' Languages Ready</span>' +
+              '<span class="px-3 py-1 rounded-full text-xs font-semibold tint-success whitespace-nowrap self-start sm:self-auto">' + LANGUAGE_COUNT + ' Languages Live</span>' +
             '</div>' +
 
             '<div class="flex flex-col sm:flex-row sm:items-center gap-3">' +
@@ -7738,11 +7756,11 @@
                 '</div>' +
                 '<h3 class="text-base font-bold tracking-[-0.015em] mt-3 leading-snug">' + escapeHtml(item.title) + '</h3>' +
                 '<div class="rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] px-3.5 py-4 mt-3 text-xs text-[var(--muted-foreground)] leading-relaxed flex-1">' +
-                  '<span class="font-semibold text-[var(--foreground)] block mb-0.5">🔒 Formula &amp; step-by-step derivation locked</span>' +
-                  'Included with Paid Pro &amp; your 7-Day Free Trial (' + formatZero() + ' today).' +
+                  '<span class="font-semibold text-[var(--foreground)] block mb-0.5">🔒 Formula, proof &amp; live solver ready</span>' +
+                  'Unlock instantly with your 7-Day Free Trial (' + formatZero() + ' today) or any Pro plan.' +
                 '</div>' +
                 '<div class="mt-4 pt-3 border-t border-[var(--border)]">' +
-                  '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + escapeHtml(item.title) + ' formula, derivation &amp; solver free for 7 days" class="btn-press w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Unlock with 7-Day Free Trial →</button>' +
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + escapeHtml(item.title) + ' formula, proof &amp; solver free for 7 days" class="btn-press w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Unlock Free for 7 Days →</button>' +
                 '</div>' +
               '</article>'
             );
@@ -7785,13 +7803,13 @@
         var lockBanner = !proUnlocked
           ? '<div class="rounded-2xl bg-[var(--card)] border border-[var(--primary)] ring-primary-soft shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">' +
               '<div class="space-y-1.5 min-w-0">' +
-                '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold tint-primary">Paid Pro &amp; 7-Day Free Trial Only</span>' +
-                '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">Unlock all ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Derivations &amp; ' + SOLVER_COUNT + ' Live Solvers</h3>' +
-                '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">Get full access free for 7 days (' + formatZero() + ' today, cancel anytime) or with any Pro plan — including auto-detected formulas from your pasted notes.</p>' +
+                '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold tint-primary">Exclusive to 7-Day Free Trial &amp; Pro</span>' +
+                '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">Master all ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Derivations &amp; ' + SOLVER_COUNT + ' Live Solvers</h3>' +
+                '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">Reveal every equation, proof, exam trap, interactive calculator, and auto-detected formula from your pasted notes — free for 7 full days (' + formatZero() + ' today, cancel in 1 click).</p>' +
               '</div>' +
               '<div class="flex flex-wrap items-center gap-2.5 shrink-0">' +
-                '<button type="button" data-action="open-upgrade" data-reason="Unlock all ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Start 7-Day Free Trial</button>' +
-                '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap">View Pro Plans</a>' +
+                '<button type="button" data-action="open-upgrade" data-reason="Master all ' + FORMULA_VAULT.length + ' formulas, derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press cta-glow px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Claim 7 Days Free</button>' +
+                '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap">Compare Plans</a>' +
               '</div>' +
             '</div>'
           : '';
@@ -7835,11 +7853,11 @@
         var proUnlocked = hasProAccess();
         var remaining = Math.max(0, state.freeDailyLimit - state.runsUsedToday);
         if (proUnlocked) {
-          return '<span class="font-semibold text-[var(--success)]">' + (state.tier === 'trial' ? '7-day free trial active · Unlimited runs' : 'Pro active · Unlimited runs') + '</span>';
+          return '<span class="font-semibold text-[var(--success)]">' + (state.tier === 'trial' ? '7-day free trial live · Unlimited study kits' : 'Pro active · Unlimited study kits') + '</span>';
         }
         return (
-          '<span class="text-[var(--muted-foreground)] tabular-nums"><strong class="text-[var(--foreground)]">' + remaining + ' / ' + state.freeDailyLimit + '</strong> free kits left today</span>' +
-          '<button type="button" data-action="open-upgrade" data-reason="Unlock unlimited daily study kits free for 7 days" class="font-semibold text-[var(--link)] hover:underline">Try 7 days free</button>'
+          '<span class="text-[var(--muted-foreground)] tabular-nums"><strong class="text-[var(--foreground)]">' + remaining + ' / ' + state.freeDailyLimit + '</strong> free kits ready today</span>' +
+          '<button type="button" data-action="open-upgrade" data-reason="Unlock unlimited daily study kits free for 7 days" class="font-semibold text-[var(--link)] hover:underline">Unlock unlimited (7d free)</button>'
         );
       }
 
@@ -7868,10 +7886,10 @@
         return (
           '<div class="rounded-xl border border-[var(--border)] tint-ad p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">' +
             '<div class="min-w-0">' +
-              '<span class="font-semibold uppercase tracking-[0.05em] text-[var(--muted-foreground)] mr-2">Sponsored</span>' +
-              '<span class="text-[var(--foreground)]">Stay focused during finals with clean distraction-free study timers.</span>' +
+              '<span class="font-semibold uppercase tracking-[0.05em] text-[var(--muted-foreground)] mr-2">Partner Pick</span>' +
+              '<span class="text-[var(--foreground)]">Stay locked in during exam week with clean, distraction-free study sessions.</span>' +
             '</div>' +
-            '<button type="button" data-action="open-upgrade" data-reason="Go ad-free and unlock unlimited study kits free for 7 days" class="font-semibold text-[var(--link)] hover:underline whitespace-nowrap self-start sm:self-auto">Go ad-free free for 7 days →</button>' +
+            '<button type="button" data-action="open-upgrade" data-reason="Remove ads and unlock unlimited study kits free for 7 days" class="font-semibold text-[var(--link)] hover:underline whitespace-nowrap self-start sm:self-auto">Remove ads free for 7 days →</button>' +
           '</div>'
         );
       }
@@ -7883,7 +7901,7 @@
           var isActivePlan = proUnlocked && state.selectedPlanId === p.id;
           var btnLabel = isActivePlan
             ? (state.tier === 'trial' ? 'Active Trial' : 'Active Plan')
-            : (proUnlocked ? 'Switch to ' + p.name : 'Start 7-Day Free Trial');
+            : (proUnlocked ? 'Switch to ' + p.name : 'Claim 7 Days Free');
           return (
             '<div class="shadow-card shadow-card-hover rounded-2xl bg-[var(--card)] border ' + (isPopular ? 'border-[var(--primary)] ring-primary-soft' : 'border-[var(--card-border)]') + ' p-6 flex flex-col justify-between gap-5">' +
               '<div>' +
@@ -7900,10 +7918,10 @@
                 '</div>' +
                 '<p class="text-sm text-[var(--muted-foreground)] mt-3">' + escapeHtml(p.desc) + '</p>' +
                 '<ul class="space-y-2.5 mt-4 pt-4 border-t border-[var(--border)] text-sm text-[var(--foreground)]">' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> All ' + FORMULA_VAULT.length + '+ Formulas, Derivations &amp; Live Solvers</li>' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Auto-detected formulas from pasted notes</li>' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Unlimited daily kits &amp; 60s timed exam mode</li>' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Printable sheets &amp; ad-free study</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> All ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Proofs &amp; ' + SOLVER_COUNT + ' Live Solvers</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Automatic formula detection inside your pasted notes</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Unlimited daily study kits &amp; 60s Timed Exam Mode</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Print-ready revision sheets &amp; 100% ad-free focus</li>' +
                 '</ul>' +
               '</div>' +
               '<button type="button" data-action="choose-plan" data-plan="' + p.id + '" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold ' +
@@ -8145,7 +8163,7 @@
                 '</div>' +
                 (lockedRows ? '<div class="space-y-2">' + lockedRows + '</div>' : '') +
                 '<div class="flex flex-wrap items-center gap-3 pt-1">' +
-                  '<button type="button" data-action="open-upgrade" data-reason="Unlock all formulas, step-by-step derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start 7-Day Free Trial · ' + formatZero() + ' Today</button>' +
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock all formulas, step-by-step derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press cta-glow px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Claim 7 Days Free · ' + formatZero() + ' Today</button>' +
                   '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]">View Pro Plans</a>' +
                 '</div>' +
               '</div>'
@@ -8407,7 +8425,7 @@
                 '<textarea id="notes-textarea" rows="10" maxlength="' + MAX_NOTE_CHARS + '" placeholder="' + escapeHtml(t('pastePlaceholder')) + '" class="w-full rounded-xl p-3.5 text-sm leading-relaxed resize-y">' + escapeHtml(state.notesInput) + '</textarea>' +
                 '<div class="flex items-center justify-between gap-2 mt-1.5 text-xs text-[var(--muted-foreground)]">' +
                   '<span id="notes-word-count" class="tabular-nums">' + words + ' words</span>' +
-                  '<span>Explains concepts · Detects formulas (7d Free / Pro)</span>' +
+                  '<span>Plain-English explanations · Auto formula detection (7d Free / Pro)</span>' +
                 '</div>' +
               '</div>' +
 
@@ -8442,21 +8460,27 @@
       function renderLiveSite() {
         var monthlyPlan = getPlan('monthly');
 
+        var rawHeroTitle = state.customHeroHeadline ? state.heroHeadline : t('heroTitle');
+        var heroSplitIdx = rawHeroTitle.indexOf(' — ');
+        var heroTitleHtml = heroSplitIdx > 0
+          ? escapeHtml(rawHeroTitle.slice(0, heroSplitIdx)) + ' — <span class="text-gradient-accent">' + escapeHtml(rawHeroTitle.slice(heroSplitIdx + 3)) + '</span>'
+          : escapeHtml(rawHeroTitle);
+
         var howSteps = [
           {
             num: '01',
-            title: 'Pick any world subject or topic',
-            desc: 'Browse ' + CURRICULUM_STATS.subjects + ' global subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) or search any custom topic in ' + LANGUAGE_COUNT + ' world languages.'
+            title: 'Pick any subject or drop in notes',
+            desc: 'Dive into ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) or paste your own lecture notes in any of ' + LANGUAGE_COUNT + ' languages.'
           },
           {
             num: '02',
-            title: 'Explain notes & unlock derivations',
-            desc: 'Turn class notes into plain-English guides instantly on Free, and unlock all ' + FORMULA_VAULT.length + ' formulas, derivations & ' + SOLVER_COUNT + ' live solvers free for 7 days.'
+            title: 'Watch confusion turn into clarity',
+            desc: 'Get plain-English explanations and instant flashcards free — plus unlock all ' + FORMULA_VAULT.length + ' formulas, proofs & ' + SOLVER_COUNT + ' live solvers with your 7-day free trial.'
           },
           {
             num: '03',
-            title: 'Practice under real timing',
-            desc: 'Flip active-recall flashcards, take 60-second timed quizzes, and print one-page revision sheets.'
+            title: 'Lock it in before exam day',
+            desc: 'Flip active-recall cards, beat the 60-second Timed Exam Mode clock, and print clean one-page revision sheets.'
           }
         ].map(function (st) {
           return (
@@ -8482,20 +8506,20 @@
 
         var faqs = [
           {
-            q: 'Which subjects, languages, and derivations are included?',
-            a: 'Browse ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) and paste notes in ' + LANGUAGE_COUNT + ' ISO world languages (with 26 native UI packs and full browser translation support for the rest, including RTL scripts). Paid Pro and the 7-day free trial unlock all ' + FORMULA_VAULT.length + ' formulas & step-by-step derivations across ' + (SUBJECTS.length - 1) + ' Vault subjects, ' + SOLVER_COUNT + ' live solvers, and automatic formula detection in pasted notes.'
+            q: 'What exactly do I get the second I open Study Pulse?',
+            a: 'Instant access to ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) and note parsing in ' + LANGUAGE_COUNT + ' ISO world languages (26 native UI packs plus browser auto-translate & RTL script support). Start the 7-day free trial or any Pro plan to unlock all ' + FORMULA_VAULT.length + ' formulas & step-by-step derivations across ' + (SUBJECTS.length - 1) + ' Vault subjects, ' + SOLVER_COUNT + ' live solvers, and automatic equation detection.'
           },
           {
-            q: 'How does the 7-day free trial work?',
-            a: 'You get 7 full days of unlimited Pro access for ' + formatZero() + ' today — all ' + FORMULA_VAULT.length + ' formulas & step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited study kits, full quizzes, 60s Timed Exam Mode, printable sheets, and ad-free study. Cancel anytime in one click before day 7 and you will not be charged.'
+            q: 'Is the 7-day free trial truly zero risk?',
+            a: 'Yes — you pay ' + formatZero() + ' today and unlock everything for 7 full days: all ' + FORMULA_VAULT.length + ' formulas & proofs, ' + SOLVER_COUNT + ' live calculators, pasted-note formula detection, unlimited study kits, 60s Timed Exam Mode, print-ready sheets, and zero ads. Cancel in one click before day 7 and pay nothing.'
           },
           {
-            q: 'Do I need to download an app?',
-            a: 'No downloads or installs required. Everything runs directly in your browser on phone, tablet, or laptop in seconds.'
+            q: 'Does it work on my phone without installing anything?',
+            a: 'Yes. Zero downloads, zero setup, zero waiting — Study Pulse runs fast right inside your browser on phone, tablet, or laptop.'
           },
           {
-            q: 'Can I turn any formula derivation into flashcards?',
-            a: 'Yes. On the 7-day free trial or any Pro plan, open any formula and click Quiz Me — or paste equations straight into your class notes — and Study Pulse builds flip cards, step-by-step derivations, and a practice quiz automatically.'
+            q: 'Can it turn tough formulas straight into flashcards & quizzes?',
+            a: 'Instantly. On the 7-day free trial or any Pro plan, tap Quiz Me on any formula — or paste equations directly inside your notes — and Study Pulse builds clear derivations, flip cards, and an exam quiz automatically.'
           }
         ].map(function (f) {
           return (
@@ -8515,19 +8539,19 @@
               '<div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">' +
                 '<div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">' +
                   '<div class="lg:col-span-7 space-y-6">' +
-                    '<p class="text-xs font-semibold uppercase tracking-[0.09em] text-[var(--muted-foreground)]">' + escapeHtml(t('heroKicker')) + '</p>' +
-                    '<h1 class="hero-heading text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]">' + escapeHtml(state.customHeroHeadline ? state.heroHeadline : t('heroTitle')) + '</h1>' +
+                    '<p class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tint-primary border border-[var(--border)]">' + escapeHtml(t('heroKicker')) + '</p>' +
+                    '<h1 class="hero-heading text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]">' + heroTitleHtml + '</h1>' +
                     '<p class="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-2xl">' + escapeHtml(t('heroSubtitle', { s: CURRICULUM_STATS.subjects, c: CURRICULUM_STATS.chapters, l: CURRICULUM_STATS.lessons, langCount: LANGUAGE_COUNT, f: FORMULA_VAULT.length, sol: SOLVER_COUNT })) + '</p>' +
                     '<div class="flex flex-wrap items-center gap-3 pt-1">' +
-                      '<button type="button" data-action="open-upgrade" data-reason="Full Pro unlocked free for 7 days — cancel anytime" class="btn-press inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-semibold hover:opacity-90 shadow-card">' + escapeHtml(t('startTrial')) + '</button>' +
+                      '<button type="button" data-action="open-upgrade" data-reason="Unlock full Pro power free for 7 days — cancel in 1 click" class="btn-press cta-glow inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-semibold hover:opacity-90">' + escapeHtml(t('startTrial')) + '</button>' +
                       '<button type="button" data-action="explore-subjects" class="btn-press inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-sm font-semibold hover:border-[var(--primary)]">' + escapeHtml(t('exploreSubjects')) + '</button>' +
                       '<button type="button" data-action="explore-vault" class="btn-press inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] text-sm font-semibold hover:border-[var(--primary)]">' + escapeHtml(t('exploreVault')) + '</button>' +
                     '</div>' +
                     '<div class="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-4 border-t border-[var(--border)] max-w-2xl text-xs sm:text-sm">' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects</span> <span class="text-[var(--muted-foreground)]">' + CURRICULUM_STATS.lessons + ' lessons</span></div>' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + LANGUAGE_COUNT + ' languages</span> <span class="text-[var(--muted-foreground)]">global</span></div>' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + FORMULA_VAULT.length + ' formulas</span> <span class="text-[var(--muted-foreground)]">' + SOLVER_COUNT + ' solvers</span></div>' +
-                      '<div><span class="font-bold text-[var(--success)] tabular-nums">' + formatZero() + ' today</span> <span class="text-[var(--muted-foreground)]">7d free</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects</span> <span class="text-[var(--muted-foreground)]">' + CURRICULUM_STATS.lessons + ' bite-sized lessons</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + LANGUAGE_COUNT + ' languages</span> <span class="text-[var(--muted-foreground)]">global &amp; RTL ready</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + FORMULA_VAULT.length + ' formulas</span> <span class="text-[var(--muted-foreground)]">' + SOLVER_COUNT + ' live solvers</span></div>' +
+                      '<div><span class="font-bold text-[var(--success)] tabular-nums">' + formatZero() + ' today</span> <span class="text-[var(--muted-foreground)]">full 7-day Pro access</span></div>' +
                     '</div>' +
                   '</div>' +
 
@@ -8535,15 +8559,15 @@
                     '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-6 space-y-5">' +
                       '<div class="flex items-center justify-between gap-2 pb-4 border-b border-[var(--border)]">' +
                         '<div class="min-w-0">' +
-                          '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">1-Week Free Trial</div>' +
-                          '<div class="text-lg font-bold tracking-[-0.02em] mt-0.5 tabular-nums">' + formatZero() + ' due today</div>' +
+                          '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">7-Day All-Access Pass</div>' +
+                          '<div class="text-lg font-bold tracking-[-0.02em] mt-0.5 tabular-nums">' + formatZero() + ' due today — unlock everything</div>' +
                         '</div>' +
-                        '<span class="px-2.5 py-1 rounded-full text-xs font-semibold tint-success shrink-0">All Pro perks</span>' +
+                        '<span class="px-2.5 py-1 rounded-full text-xs font-semibold tint-success shrink-0">Zero Risk</span>' +
                       '</div>' +
                       '<div id="hero-counts-root" class="space-y-3">' + renderHeroCountsHtml() + '</div>' +
                       '<div class="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">' +
-                        '<span class="text-xs text-[var(--muted-foreground)] tabular-nums">Free for 7 days, then ' + formatPlanPrice(monthlyPlan, 1) + monthlyPlan.shortCadence + '</span>' +
-                        '<button type="button" data-action="open-upgrade" class="btn-press text-xs sm:text-sm font-semibold text-[var(--link)] hover:underline whitespace-nowrap">Try 7 Days Free →</button>' +
+                        '<span class="text-xs text-[var(--muted-foreground)] tabular-nums">Free for 7 full days, then ' + formatPlanPrice(monthlyPlan, 1) + monthlyPlan.shortCadence + ' · Cancel in 1 click</span>' +
+                        '<button type="button" data-action="open-upgrade" class="btn-press text-xs sm:text-sm font-semibold text-[var(--link)] hover:underline whitespace-nowrap">Claim 7 Days Free →</button>' +
                       '</div>' +
                     '</div>' +
                   '</div>' +
@@ -8554,8 +8578,8 @@
             '<section id="workspace" class="scroll-mt-20 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-14 space-y-6">' +
               '<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">' +
                 '<div>' +
-                  '<h2 class="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">World subjects, study kits &amp; formula vault</h2>' +
-                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Paste class notes (including formulas!) for instant study kits — formulas, derivations &amp; live solvers unlock on 7-day free trial and Pro.</p>' +
+                  '<h2 class="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">Your all-in-one study cockpit</h2>' +
+                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Pick any world lesson, drop in your own notes, or unlock step-by-step formulas — built automatically the second you click.</p>' +
                 '</div>' +
                 '<div id="ws-mode-tabs-root" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-card self-start md:self-auto" role="tablist" aria-label="Workspace tools">' +
                   renderWorkspaceModeTabsHtml() +
@@ -8574,8 +8598,8 @@
 
             '<section class="max-w-6xl mx-auto px-4 sm:px-6 py-12 border-t border-[var(--border)]">' +
               '<div class="mb-8">' +
-                '<h2 class="text-2xl font-bold tracking-[-0.025em]">Built for faster exam prep</h2>' +
-                '<p class="text-sm text-[var(--muted-foreground)] mt-1">Everything you need for revision, all in one fast workspace.</p>' +
+                '<h2 class="text-2xl font-bold tracking-[-0.025em]">Loved when exam week hits hardest</h2>' +
+                '<p class="text-sm text-[var(--muted-foreground)] mt-1">Real clarity, zero busywork — built so every minute of revision actually sticks.</p>' +
               '</div>' +
               '<div class="grid grid-cols-1 md:grid-cols-3 gap-5">' + reviewCards + '</div>' +
             '</section>' +
@@ -8583,7 +8607,7 @@
             '<section id="pricing" class="scroll-mt-20 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-14 border-t border-[var(--border)]">' +
               '<div class="max-w-2xl mb-8">' +
                 '<h2 class="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">' + escapeHtml(t('pricingTitle')) + '</h2>' +
-                '<p class="text-sm text-[var(--muted-foreground)] mt-1">Start with 7 full days of unlimited Pro access for ' + formatZero() + ' today. Switch or cancel anytime in one click.</p>' +
+                '<p class="text-sm text-[var(--muted-foreground)] mt-1">Unlock every formula, derivation, live solver, and unlimited study kit for ' + formatZero() + ' today. Switch plans or cancel in one click anytime.</p>' +
               '</div>' +
               '<div id="pricing-grid-root" class="grid grid-cols-1 md:grid-cols-3 gap-5">' + renderPricingGridHtml() + '</div>' +
             '</section>' +
@@ -9056,7 +9080,7 @@
                 '<p class="text-sm text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Confirmation <strong class="text-[var(--foreground)] font-mono">' + escapeHtml(rc.id) + '</strong> is ready. All ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited study kits, printable exports, and 60s Timed Exam Mode are now unlocked — ad-free.</p>' +
               '</div>' +
               '<div class="flex pt-2">' +
-                '<button type="button" data-action="close-upgrade" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start Studying</button>' +
+                '<button type="button" data-action="close-upgrade" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start Mastering Notes →</button>' +
               '</div>' +
             '</div>'
           );
@@ -9099,7 +9123,7 @@
                     '<span class="w-0.5 h-6 step-connector mt-1"></span>' +
                   '</div>' +
                   '<div class="text-xs leading-snug">' +
-                    '<div class="font-bold text-[var(--foreground)]">Day 5 — Friendly reminder</div>' +
+                    '<div class="font-bold text-[var(--foreground)]">Day 5 — Friendly heads-up</div>' +
                     '<div class="text-[var(--muted-foreground)] mt-0.5">Get an email before your free week ends — no surprises.</div>' +
                   '</div>' +
                 '</div>' +
@@ -9108,7 +9132,7 @@
                     '<span class="w-2.5 h-2.5 rounded-full bg-[var(--success)]"></span>' +
                   '</div>' +
                   '<div class="text-xs leading-snug">' +
-                    '<div class="font-bold text-[var(--foreground)]">Day 7 — Plan begins, or cancel in 1 click</div>' +
+                    '<div class="font-bold text-[var(--foreground)]">Day 7 — Continue or cancel in 1 click</div>' +
                     '<div class="text-[var(--muted-foreground)] mt-0.5">Keep studying for ' + formatPlanPrice(selectedPlan, mult) + escapeHtml(selectedPlan.shortCadence) + ' or stop for free.</div>' +
                   '</div>' +
                 '</div>' +
@@ -9137,7 +9161,7 @@
                     '<label class="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs font-medium cursor-pointer"><input type="radio" name="method" value="Apple Pay"' + (state.modalMethod === 'Apple Pay' ? ' checked' : '') + ' /> Apple Pay</label>' +
                   '</div>' +
                 '</fieldset>' +
-                '<button type="submit" id="complete-upgrade-btn" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start 7-Day Free Trial · ' + formatZero() + ' Today</button>' +
+                '<button type="submit" id="complete-upgrade-btn" class="btn-press cta-glow w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Claim 7 Days Free · ' + formatZero() + ' Today</button>' +
                 '<p class="text-xs text-center text-[var(--muted-foreground)]">Interactive demo — no real charge is made.</p>' +
               '</form>' +
             '</div>'
@@ -9148,7 +9172,7 @@
           '<div class="fixed inset-0 z-50 flex items-center justify-center p-4 surface-overlay" data-action="close-upgrade-backdrop" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title">' +
             '<div class="modal-panel w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl bg-[var(--card)] border border-[var(--border)]">' +
               '<div class="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">' +
-                '<h2 id="upgrade-modal-title" class="text-lg font-bold tracking-[-0.02em]">' + (state.upgradeReceipt ? 'Welcome to Pro' : 'Start your 7-day free trial') + '</h2>' +
+                '<h2 id="upgrade-modal-title" class="text-lg font-bold tracking-[-0.02em]">' + (state.upgradeReceipt ? 'You’re in — Welcome to Pro' : 'Claim your 7-day free trial') + '</h2>' +
                 '<button type="button" data-action="close-upgrade" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]" aria-label="Close trial modal">' +
                   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>' +
                 '</button>' +
@@ -9867,7 +9891,7 @@
             ? (window.location.origin + window.location.pathname)
             : 'https://senthilpandian30-cpu.github.io/study-pulse/';
           var shareTitle = getDisplayBrand() + ' · Powered by Sany Ltd';
-          var shareText = 'Study across ' + CURRICULUM_STATS.subjects + ' subjects (' + CURRICULUM_STATS.lessons + ' lessons), ' + LANGUAGE_COUNT + ' world languages, 160 currencies — plus ' + FORMULA_VAULT.length + ' formulas & ' + SOLVER_COUNT + ' live solvers free for 7 days.';
+          var shareText = 'Master ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.lessons + ' lessons) in ' + LANGUAGE_COUNT + ' languages — turn notes into clear study kits & flashcards free, and unlock ' + FORMULA_VAULT.length + ' formulas + ' + SOLVER_COUNT + ' live solvers free for 7 days.';
           try {
             if (navigator && typeof navigator.share === 'function') {
               navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch(function () {});
