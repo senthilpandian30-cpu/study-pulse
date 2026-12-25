@@ -1731,9 +1731,528 @@
         return new RegExp('\\b' + kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
       }
 
+      function escapeRegexStr(s) {
+        return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function normalizeFormulaOpText(str) {
+        var s = String(str || '')
+          .replace(/²/g, '^2')
+          .replace(/³/g, '^3')
+          .replace(/⁴/g, '^4')
+          .replace(/ⁿ/g, '^n')
+          .replace(/⁻¹/g, '^-1')
+          .replace(/⁻ᵏ/g, '^-k')
+          .replace(/ᵏ/g, '^k')
+          .replace(/ᵗ/g, '^t')
+          .replace(/₀/g, '0')
+          .replace(/₁/g, '1')
+          .replace(/₂/g, '2')
+          .replace(/₃/g, '3')
+          .replace(/₄/g, '4')
+          .replace(/₅/g, '5')
+          .replace(/₆/g, '6')
+          .replace(/½/g, '1/2')
+          .replace(/[−–—]/g, '-')
+          .replace(/[×·]/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/±/g, '+-')
+          .replace(/√/g, 'sqrt')
+          .replace(/π/g, 'pi')
+          .replace(/θ/g, 'theta')
+          .replace(/ω/g, 'omega')
+          .replace(/λ/g, 'lambda')
+          .replace(/[φϕ]/g, 'phi')
+          .replace(/Δ/g, 'delta')
+          .replace(/Σ/g, 'sigma')
+          .replace(/Ψ/g, 'psi')
+          .replace(/°/g, '0')
+          .replace(/[→⇒]/g, '->')
+          .replace(/∧/g, '&&')
+          .replace(/∨/g, '||')
+          .replace(/¬/g, '!')
+          .replace(/∫/g, 'int')
+          .replace(/′/g, "'")
+          .toLowerCase();
+        s = s.replace(/\s*([=+\-*/^()[\],|]|->|&&|\|\|)\s*/g, '$1');
+        s = s.replace(/([a-z0-9)\]])\*([a-z0-9(\[])/g, '$1$2');
+        return s;
+      }
+
+      function compactFormulaExpr(str) {
+        return normalizeFormulaOpText(str).replace(/[_\s]+/g, '');
+      }
+
+      function hasFormulaSignal(text) {
+        var s = String(text || '');
+        if (!s) return false;
+        return /(?:[A-Za-z0-9ΔλρτωμφπθΨ\]\)²³^]\s*(?:=|→|->|⇒)\s*[A-Za-z0-9ΔλρτωμφπθΨ\(\[\-−√½!]|d\/dx|∫)/i.test(s);
+      }
+
+      var VAULT_FORMULA_ALIASES = {
+        'phy-kinematics': ['v=u+at', 's=ut+1/2at^2', 's=ut+0.5at^2', 'v^2=u^2+2as', 'a=(v-u)/t'],
+        'phy-newton2': ['f=ma', 'fnet=ma', 'f=dp/dt', 'fnet=dp/dt'],
+        'phy-ke': ['ke=1/2mv^2', 'ke=0.5mv^2', 'k=1/2mv^2', 'wnet=deltake', 'w=deltake'],
+        'phy-escape': ['ve=sqrt(2gm/r)', 've=sqrt(2gr)', 'u=-gmm/r'],
+        'phy-projectile': ['t=2usintheta/g', 'h=u^2sin^2theta/2g', 'r=u^2sin2theta/g'],
+        'phy-centripetal': ['ac=v^2/r', 'ac=omega^2r', 'fc=mv^2/r'],
+        'phy-pendulum': ['t=2pisqrt(l/g)'],
+        'phy-ohm': ['v=ir', 'i=v/r', 'r=v/i', 'rs=r1+r2', '1/rp=1/r1+1/r2'],
+        'phy-power': ['p=vi', 'p=iv', 'p=i^2r', 'p=v^2/r', 'h=i^2rt'],
+        'phy-optics': ['1/f=1/v+1/u', '1/f=1/v-1/u'],
+        'phy-snell': ['n1sintheta1=n2sintheta2', 'n=c/v', 'sini/sinr=n'],
+        'phy-photoelectric': ['kmax=hf-phi', 'ke=hf-phi', 'lambda=h/p', 'lambda=h/mv'],
+        'math-quad': ['b^2-4ac', 'ax^2+bx+c=0', 'x=(-b+-sqrt(b^2-4ac))/(2a)', 'x=(-b+-sqrt(b^2-4ac))/2a'],
+        'math-ap': ['an=a+(n-1)d', 'sn=(n/2)(2a+(n-1)d)', 'sn=n/2(a+l)'],
+        'math-gp': ['an=ar^(n-1)', 'an=ar^n-1', 's=a/(1-r)', 'sn=a(r^n-1)/(r-1)'],
+        'math-binomial': ['(a+b)^n'],
+        'math-trig': ['sin^2theta+cos^2theta=1', 'sin^2x+cos^2x=1', 'sin(a+b)=sinacosb+cosasinb'],
+        'math-dist': ['d=sqrt((x2-x1)^2+(y2-y1)^2)'],
+        'math-power-rule': ['d/dx[x^n]', 'd/dx(x^n)', 'd/dxx^n', 'nx^(n-1)'],
+        'math-chain': ["(uv)'=u'v+uv'", 'dy/dx=(dy/du)(du/dx)'],
+        'math-ibp': ['intudv=uv-intvdu'],
+        'math-sphere': ['a=pir^2', 'v=(4/3)pir^3', 'v=4/3pir^3', 'sa=4pir^2'],
+        'math-bayes': ['p(a|b)=p(b|a)p(a)/p(b)', 'p(a|b)=[p(b|a)p(a)]/p(b)'],
+        'math-compound': ['a=p(1+r/n)^(nt)', 'a=p(1+r/n)^nt', 'ci=a-p'],
+        'chem-ideal': ['pv=nrt'],
+        'chem-molarity': ['m=n/v', 'm1v1=m2v2'],
+        'chem-ph': ['ph=-log[h+]', 'ph=-log10[h+]', 'ph+poh=14'],
+        'chem-kinetics': ['ln[a]=ln[a]0-kt', 't1/2=0.693/k', 't1/2=ln(2)/k'],
+        'chem-gibbs': ['deltag=deltah-tdeltas', 'dg=dh-tds', 'g=h-ts'],
+        'chem-arrhenius': ['k=ae^(-ea/rt)', 'ln(k2/k1)=(ea/r)(1/t1-1/t2)'],
+        'chem-nernst': ['e=e0-(rt/nf)lnq', 'e=e0-(0.0591/n)logq', 'e=e0-(0.0591/n)log10q'],
+        'chem-henderson': ['ph=pka+log([a-]/[ha])', 'ph=pka+log10([a-]/[ha])'],
+        'bio-hw': ['p+q=1', 'p^2+2pq+q^2=1'],
+        'bio-resp': ['c6h12o6+6o2->6co2+6h2o', 'c6h12o6+6o2=6co2+6h2o'],
+        'bio-water': ['psi=psis+psip', 'psis=-icrt'],
+        'bio-growth': ['dn/dt=rn(1-n/k)'],
+        'bio-mm': ['v=(vmax[s])/(km+[s])', 'v=vmax[s]/(km+[s])'],
+        'cs-bsearch': ['t(n)=t(n/2)+c'],
+        'cs-merge': ['t(n)=2t(n/2)+cn'],
+        'cs-demorgan': ['!(a&&b)=!a||!b', '!(a||b)=!a&&!b'],
+        'cs-twos': ['[-2^(n-1),2^(n-1)-1]'],
+        'cs-entropy': ['h=-sigmapilog2(pi)', 'h=-sumplog2p']
+      };
+
+      var KNOWN_EXTRA_FORMULAS = [
+        {
+          pats: ['e=mc^2'],
+          title: 'Mass–Energy Equivalence',
+          subject: 'Physics',
+          formula: 'E = mc²',
+          variables: [
+            { sym: 'E', desc: 'Rest energy (J)' },
+            { sym: 'm', desc: 'Rest mass (kg)' },
+            { sym: 'c', desc: 'Speed of light in vacuum (~3.00 × 10⁸ m/s)' }
+          ],
+          derivationSteps: [
+            'In special relativity, total energy relates to rest mass m and momentum p via E² = (pc)² + (mc²)².',
+            'For a body at rest relative to the observer, momentum is zero (p = 0).',
+            'Taking the positive square root simplifies directly to E = mc², showing mass is a highly concentrated form of energy.'
+          ],
+          examTip: 'Convert mass to kilograms (kg) and use c ≈ 3 × 10⁸ m/s so energy comes out in Joules.'
+        },
+        {
+          pats: ['a^2+b^2=c^2', 'c^2=a^2+b^2'],
+          title: 'Pythagorean Theorem',
+          subject: 'Math',
+          formula: 'a² + b² = c²',
+          variables: [
+            { sym: 'a, b', desc: 'Legs adjacent to the right angle' },
+            { sym: 'c', desc: 'Hypotenuse (longest side opposite 90°)' }
+          ],
+          derivationSteps: [
+            'Arrange four identical right triangles (legs a, b; hypotenuse c) inside a large square of side (a + b).',
+            'Total area equals (a + b)² = a² + 2ab + b², and also equals four triangles 4(½ab) plus the inner square c².',
+            'Setting a² + 2ab + b² = 2ab + c² and subtracting 2ab from both sides gives a² + b² = c².'
+          ],
+          examTip: 'Only applies to right triangles — c must always be the side directly opposite the 90° angle.'
+        },
+        {
+          pats: ['q=mcdeltat', 'q=mcdt', 'q=mc(t2-t1)', 'q=cm(t2-t1)'],
+          title: 'Specific Heat Capacity',
+          subject: 'Physics',
+          formula: 'Q = mcΔT',
+          variables: [
+            { sym: 'Q', desc: 'Heat energy absorbed or released (J)' },
+            { sym: 'm', desc: 'Mass of the substance (kg or g)' },
+            { sym: 'c', desc: 'Specific heat capacity (J/kg·°C or J/g·°C)' },
+            { sym: 'ΔT', desc: 'Temperature change, T_final − T_initial' }
+          ],
+          derivationSteps: [
+            'Experiments show heat needed to warm a substance grows proportionally with its mass (Q ∝ m).',
+            'Heat needed also grows proportionally with temperature rise (Q ∝ ΔT), assuming no phase change.',
+            'Introducing the material constant c (specific heat capacity) turns Q ∝ mΔT into Q = mcΔT.'
+          ],
+          examTip: 'Keep mass units aligned with c (g with J/g·°C, kg with J/kg·°C). During boiling or melting, ΔT = 0 so use Q = mL instead.'
+        },
+        {
+          pats: ['f=-kx', 'f=kx'],
+          title: "Hooke's Law",
+          subject: 'Physics',
+          formula: 'F = −kx',
+          variables: [
+            { sym: 'F', desc: 'Restoring spring force (N)' },
+            { sym: 'k', desc: 'Spring stiffness constant (N/m)' },
+            { sym: 'x', desc: 'Displacement from equilibrium (m)' }
+          ],
+          derivationSteps: [
+            'Within a spring’s elastic limit, stretching or compressing it twice as far requires twice the restoring force (F ∝ x).',
+            'Because the spring pulls back opposite to the direction of displacement, attach a minus sign.',
+            'Replacing the proportionality with spring constant k gives F = −kx.'
+          ],
+          examTip: 'The minus sign encodes direction (restoring toward equilibrium). Elastic potential energy stored is ½kx², not kx².'
+        },
+        {
+          pats: ['rho=m/v', 'd=m/v', 'density=mass/volume'],
+          title: 'Density Formula',
+          subject: 'Physics',
+          formula: 'ρ = m / V',
+          variables: [
+            { sym: 'ρ', desc: 'Density (kg/m³ or g/cm³)' },
+            { sym: 'm', desc: 'Mass (kg or g)' },
+            { sym: 'V', desc: 'Volume occupied (m³ or cm³)' }
+          ],
+          derivationSteps: [
+            'Density measures how tightly mass is packed into each unit of volume.',
+            'Divide total mass m by total volume V: ρ = m / V.',
+            'Rearranging solves for mass (m = ρV) or volume (V = m / ρ).'
+          ],
+          examTip: '1 g/cm³ equals 1,000 kg/m³ — watch unit conversions carefully in buoyancy problems.'
+        },
+        {
+          pats: ['v=flambda', 'c=flambda', 'v=lambdaf', 'c=lambdaf'],
+          title: 'Wave Speed Equation',
+          subject: 'Physics',
+          formula: 'v = fλ',
+          variables: [
+            { sym: 'v', desc: 'Wave propagation speed (m/s)' },
+            { sym: 'f', desc: 'Frequency (Hz = s⁻¹)' },
+            { sym: 'λ', desc: 'Wavelength (m)' }
+          ],
+          derivationSteps: [
+            'In one complete period T, a wave travels exactly one wavelength λ, so speed v = λ / T.',
+            'Frequency is the reciprocal of period: f = 1 / T.',
+            'Substituting 1 / T = f gives the universal wave equation v = fλ.'
+          ],
+          examTip: 'When light or sound crosses into a new medium, its frequency f stays fixed while speed v and wavelength λ change together.'
+        },
+        {
+          pats: ['w=fd', 'w=fs', 'w=fdcostheta', 'w=fscostheta', 'work=force*distance', 'work=forcedistance'],
+          title: 'Mechanical Work',
+          subject: 'Physics',
+          formula: 'W = F d cosθ',
+          variables: [
+            { sym: 'W', desc: 'Mechanical work done (J)' },
+            { sym: 'F', desc: 'Constant force magnitude (N)' },
+            { sym: 'd', desc: 'Displacement magnitude (m)' },
+            { sym: 'θ', desc: 'Angle between force and displacement' }
+          ],
+          derivationSteps: [
+            'Only the force component parallel to displacement transfers energy: F_∥ = F cosθ.',
+            'Multiply that effective force component by the distance moved: W = (F cosθ) · d.',
+            'When force and motion align (θ = 0°), cos0° = 1 and this simplifies to W = Fd.'
+          ],
+          examTip: 'If force acts perpendicular to motion (θ = 90°, e.g., gravity on a flat floor), work done by that force is zero.'
+        },
+        {
+          pats: ['p=mv'],
+          title: 'Linear Momentum',
+          subject: 'Physics',
+          formula: 'p = mv',
+          variables: [
+            { sym: 'p', desc: 'Linear momentum vector (kg·m/s)' },
+            { sym: 'm', desc: 'Mass (kg)' },
+            { sym: 'v', desc: 'Velocity vector (m/s)' }
+          ],
+          derivationSteps: [
+            'Momentum combines how heavy an object is (m) with how fast and in what direction it moves (v).',
+            'Multiply mass and velocity directly: p = mv.',
+            'In any isolated system with no net external force, total momentum before a collision equals total momentum after.'
+          ],
+          examTip: 'Momentum is a vector — opposite directions require opposite (+ / −) signs when summing collisions.'
+        },
+        {
+          pats: ['p=f/a', 'pressure=force/area'],
+          title: 'Pressure Formula',
+          subject: 'Physics',
+          formula: 'P = F / A',
+          variables: [
+            { sym: 'P', desc: 'Pressure (Pa = N/m²)' },
+            { sym: 'F', desc: 'Normal force perpendicular to surface (N)' },
+            { sym: 'A', desc: 'Contact area (m²)' }
+          ],
+          derivationSteps: [
+            'Pressure measures how concentrated a perpendicular force is across a given area.',
+            'Divide normal force F by surface area A: P = F / A.',
+            'Smaller area amplifies pressure for the exact same force (e.g., sharp blades vs. snowshoes).'
+          ],
+          examTip: 'Always convert area to m² (note: 1 cm² = 10⁻⁴ m², not 10⁻² m²).'
+        },
+        {
+          pats: ['f=gm1m2/r^2', 'f=gmm/r^2'],
+          title: "Newton's Law of Universal Gravitation",
+          subject: 'Physics',
+          formula: 'F = G m₁m₂ / r²',
+          variables: [
+            { sym: 'F', desc: 'Gravitational attraction force (N)' },
+            { sym: 'G', desc: 'Universal gravitational constant (6.674 × 10⁻¹¹ N·m²/kg²)' },
+            { sym: 'm₁, m₂', desc: 'Masses of the two bodies (kg)' },
+            { sym: 'r', desc: 'Center-to-center distance (m)' }
+          ],
+          derivationSteps: [
+            'Gravitational pull scales directly with each object’s mass: F ∝ m₁m₂.',
+            'Because gravity spreads outward over a spherical area 4πr², it follows an inverse-square drop-off: F ∝ 1 / r².',
+            'Adding the universal constant G yields F = G m₁m₂ / r².'
+          ],
+          examTip: 'Measure r from center to center, not surface to surface — doubling r cuts the force to ¼.'
+        },
+        {
+          pats: ['f=kq1q2/r^2', 'f=k|q1q2|/r^2'],
+          title: "Coulomb's Law",
+          subject: 'Physics',
+          formula: 'F = k |q₁q₂| / r²',
+          variables: [
+            { sym: 'F', desc: 'Electrostatic force magnitude (N)' },
+            { sym: 'k', desc: 'Coulomb constant (~8.99 × 10⁹ N·m²/C²)' },
+            { sym: 'q₁, q₂', desc: 'Point charges (C)' },
+            { sym: 'r', desc: 'Separation distance (m)' }
+          ],
+          derivationSteps: [
+            'Electric force magnitude scales directly with the product of the two charge magnitudes: F ∝ |q₁q₂|.',
+            'Field lines radiate spherically, creating inverse-square decay with distance: F ∝ 1 / r².',
+            'Inserting Coulomb’s constant k = 1/(4πε₀) yields F = k |q₁q₂| / r².'
+          ],
+          examTip: 'Like charges repel and opposite charges attract — determine direction from the charge signs after computing magnitude.'
+        },
+        {
+          pats: ['deltau=q-w', 'du=q-w', 'deltau=q+w'],
+          title: 'First Law of Thermodynamics',
+          subject: 'Chemistry',
+          formula: 'ΔU = Q − W',
+          variables: [
+            { sym: 'ΔU', desc: 'Change in internal energy (J)' },
+            { sym: 'Q', desc: 'Heat added to the system (J)' },
+            { sym: 'W', desc: 'Work done BY the system (J)' }
+          ],
+          derivationSteps: [
+            'Apply conservation of energy to a closed system: energy in minus energy out equals stored energy change.',
+            'Heat Q added raises internal energy, while work W done BY the system removes energy.',
+            'Combining both contributions yields ΔU = Q − W (or ΔU = Q + W if W means work done ON the system).'
+          ],
+          examTip: 'Check your textbook’s sign convention for W before solving — Physics often uses W_by (ΔU = Q − W) while Chemistry often uses W_on (ΔU = Q + W).'
+        },
+        {
+          pats: ['6co2+6h2o->c6h12o6+6o2', '6co2+6h2o=c6h12o6+6o2', 'co2+h2o->c6h12o6+o2'],
+          title: 'Photosynthesis Overall Equation',
+          subject: 'Biology',
+          formula: '6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂',
+          variables: [
+            { sym: '6CO₂ + 6H₂O', desc: 'Carbon dioxide & water reactants (plus light energy)' },
+            { sym: 'C₆H₁₂O₆', desc: 'Glucose sugar synthesized in chloroplasts' },
+            { sym: '6O₂', desc: 'Oxygen gas released as a byproduct' }
+          ],
+          derivationSteps: [
+            'Light-dependent reactions inside thylakoids split water (H₂O), releasing O₂ and charging ATP + NADPH.',
+            'The Calvin cycle in the stroma uses ATP + NADPH to fix 6 CO₂ molecules into one 6-carbon glucose (C₆H₁₂O₆).',
+            'Balancing C, H, and O atoms across both sides gives 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.'
+          ],
+          examTip: 'This is the chemical mirror image of aerobic cellular respiration — keep reactants vs. products straight.'
+        }
+      ];
+
+      var KNOWN_SHORT_FORMULAS_MAP = null;
+      function getKnownFormulaSet() {
+        if (KNOWN_SHORT_FORMULAS_MAP) return KNOWN_SHORT_FORMULAS_MAP;
+        KNOWN_SHORT_FORMULAS_MAP = createSafeMap();
+        var ids = Object.keys(VAULT_FORMULA_ALIASES);
+        for (var i = 0; i < ids.length; i += 1) {
+          var arr = VAULT_FORMULA_ALIASES[ids[i]];
+          for (var j = 0; j < arr.length; j += 1) KNOWN_SHORT_FORMULAS_MAP[arr[j]] = true;
+        }
+        for (var k = 0; k < KNOWN_EXTRA_FORMULAS.length; k += 1) {
+          var pats = KNOWN_EXTRA_FORMULAS[k].pats;
+          for (var p = 0; p < pats.length; p += 1) KNOWN_SHORT_FORMULAS_MAP[pats[p]] = true;
+        }
+        return KNOWN_SHORT_FORMULAS_MAP;
+      }
+
+      var LEADING_PROSE_WORDS = {
+        'is': 1, 'are': 1, 'was': 1, 'were': 1, 'gives': 1, 'give': 1, 'by': 1, 'where': 1,
+        'of': 1, 'using': 1, 'use': 1, 'equation': 1, 'formula': 1, 'law': 1, 'that': 1,
+        'and': 1, 'or': 1, 'since': 1, 'for': 1, 'with': 1, 'as': 1, 'then': 1, 'remember': 1,
+        'wrote': 1, 'showed': 1, 'obeys': 1, 'obey': 1, 'equals': 1, 'gives:': 1, 'say': 1,
+        'states': 1, 'state': 1, 'the': 1, 'a': 1, 'an': 1, 'in': 1, 'at': 1, 'to': 1, 'from': 1,
+        'while': 1, 'when': 1, 'if': 1, 'written': 1, 'like': 1, 'called': 1, 'namely': 1, 'thus': 1
+      };
+
+      function trimUnmatchedParens(str) {
+        var s = String(str || '').trim();
+        while (s.charAt(0) === '(' && (s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) {
+          s = s.slice(1).trim();
+        }
+        while (s.charAt(s.length - 1) === ')' && (s.match(/\)/g) || []).length > (s.match(/\(/g) || []).length) {
+          s = s.slice(0, -1).trim();
+        }
+        return s;
+      }
+
+      function isNumericUnitConstant(rhs) {
+        return /^[~≈]?\d+(?:\.\d+)?(?:\s*[×*x]\s*10\^?-?\d+)?\s*(?:m\/s²|m\/s2|m\/s|km\/h|kg\/m³|g\/cm³|kg|g|n|j|w|k|mol|s|cm|mm|km|hz|pa|v|a|c|ω|ohm|°c|atm|l|ml|%)?$/i.test(String(rhs || '').trim());
+      }
+
+      function extractEquationSnippets(rawText) {
+        var lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+        var results = [];
+        var seen = createSafeMap();
+        var knownSet = getKnownFormulaSet();
+
+        for (var li = 0; li < lines.length && results.length < 24; li += 1) {
+          var line = lines[li].trim();
+          if (line.length < 3) continue;
+          // Skip URLs or query-string lines cleanly
+          var scanRe = /->|→|⇒|=/g;
+          var match;
+          while ((match = scanRe.exec(line)) !== null && results.length < 24) {
+            var opRaw = match[0];
+            var opNorm = (opRaw === '=' ) ? '=' : '->';
+            var idx = match.index;
+            // Skip double/triple equals or arrows like == / === / =>
+            if (opRaw === '=' && (line.charAt(idx - 1) === '=' || line.charAt(idx + 1) === '=' || line.charAt(idx - 1) === '!' || line.charAt(idx - 1) === '<' || line.charAt(idx - 1) === '>')) continue;
+
+            // Left-hand side: start after previous separator punctuation or prose boundary
+            var leftRaw = line.slice(Math.max(0, idx - 36), idx);
+            if (/[?&]/.test(leftRaw.slice(-14))) continue;
+            if (/https?:\/\//i.test(leftRaw)) continue;
+            var sepIdx = Math.max(leftRaw.lastIndexOf(':'), leftRaw.lastIndexOf(';'), leftRaw.lastIndexOf(','), leftRaw.lastIndexOf('.'), leftRaw.lastIndexOf('('), leftRaw.lastIndexOf('|'), leftRaw.lastIndexOf('='), leftRaw.lastIndexOf('→'), leftRaw.lastIndexOf('⇒'));
+            var lhsLabel = '';
+            if (sepIdx >= 0) {
+              var beforeSep = leftRaw.slice(0, sepIdx).trim();
+              if (leftRaw.charAt(sepIdx) === ':' && beforeSep.length >= 2 && beforeSep.length <= 36) {
+                lhsLabel = beforeSep;
+              }
+              leftRaw = leftRaw.slice(sepIdx + 1);
+            }
+            var lhs = leftRaw.trim();
+            // Strip leading prose words while keeping math tokens (e.g. "Einstein wrote E" -> "E", "heat is Q" -> "Q", "IR and P" -> "P")
+            var lhsWords = lhs.split(/\s+/).filter(Boolean);
+            var lastProseIdx = -1;
+            for (var lw = 0; lw < lhsWords.length - 1; lw += 1) {
+              var tok = lhsWords[lw];
+              if (/[\d+\-*/^²³⁴ⁿ⁻¹√()]/.test(tok)) continue;
+              var wLow = tok.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+              if (LEADING_PROSE_WORDS[wLow]) lastProseIdx = lw;
+            }
+            if (lastProseIdx >= 0) {
+              lhsWords = lhsWords.slice(lastProseIdx + 1);
+            }
+            while (lhsWords.length > 1) {
+              var firstW = lhsWords[0].toLowerCase().replace(/^[^a-z]+/, '');
+              var prevHasOp = /[+\-*/^²³]/.test(lhsWords[0]);
+              if (!prevHasOp && lhsWords.length > 3) {
+                lhsWords.shift();
+              } else if (lhsWords.length === 2 && !prevHasOp && /^[A-Z][a-z]{2,}$/.test(lhsWords[0]) && /^[A-Za-z0-9ΔΨ_]{1,4}$/.test(lhsWords[1]) && !knownSet[compactFormulaExpr(lhsWords.join('') + opNorm)]) {
+                lhsWords.shift();
+              } else {
+                break;
+              }
+            }
+            lhs = trimUnmatchedParens(lhsWords.join(' ').replace(/^[•\-–—*\s]+/, '').trim());
+            if (!lhs || lhs.length > 32) continue;
+            if (!/^[A-Za-z0-9ΔλρτωμφπθΨΣ(![¬]/.test(lhs)) continue;
+
+            // Right-hand side: stop at sentence punctuation or prose boundary / next equation
+            var rightRaw = line.slice(idx + opRaw.length, idx + opRaw.length + 76);
+            var endCut = rightRaw.length;
+            var punctM = rightRaw.match(/[;!?|]|\.(?=\s|$)|,(?=\s+[A-Za-z])/);
+            if (punctM && punctM.index >= 0) endCut = Math.min(endCut, punctM.index);
+            var proseStop = rightRaw.match(/\s+(?:where|when|if|which|that|because|since|so|and|or|links|gives|shows|means|represents|measured|conserved|while|whereas|for|in|at|with|by|to|is|are|was|were|yields|holds|describes|tells|equals)\b/i);
+            if (proseStop && proseStop.index > 0) endCut = Math.min(endCut, proseStop.index);
+            var nextEq = rightRaw.match(/\s+[A-Za-z0-9ΔλρτωμφπθΨ\]\)]{1,12}\s*(?:=|->|→|⇒)/);
+            if (nextEq && nextEq.index > 0) endCut = Math.min(endCut, nextEq.index);
+
+            var rhs = trimUnmatchedParens(rightRaw.slice(0, endCut).replace(/\s+$/, ''));
+            rhs = rhs.replace(/[\s,.;:]+$/, '').trim();
+            if (!rhs || rhs.length > 60) continue;
+            if (/https?:\/\//i.test(rhs)) continue;
+
+            // Reject pure numeric constant assignments (e.g. g = 9.8 m/s²)
+            var compact = compactFormulaExpr(lhs + opNorm + rhs);
+            if (!compact || compact.length < 4) continue;
+            if (seen[compact]) continue;
+
+            var isKnown = Boolean(knownSet[compact]);
+            if (opNorm === '=' && !isKnown && isNumericUnitConstant(rhs)) continue;
+
+            // Strict plausibility gate to block prose/non-formula pairs like "emf = max"
+            if (!isKnown) {
+              if (opNorm === '->') {
+                if (!/[\d+]/.test(lhs + rhs)) continue;
+              } else {
+                var hasMathOp = /[+\-*/^²³⁴ⁿ⁻¹√½×·÷±∫()[\]]/.test(lhs + rhs);
+                var hasGreek = /[ΔλρτωμφπθΨΣ]/.test(lhs + rhs);
+                var shortProd = /^[A-Za-z]{1,3}$/.test(lhs) && /^(?:[A-Z]{2,3}|[a-z][A-Z][A-Za-z]?|ma|mv|ir|iv|vi|hf|fd|fs|kx|at|ut|vt|rt)$/.test(rhs);
+                if (!hasMathOp && !hasGreek && !shortProd) continue;
+                if (/^(?:max|min|true|false|yes|no|null|none|done|todo|ok|all|any|new|old)$/i.test(rhs)) continue;
+              }
+            }
+
+            seen[compact] = true;
+            results.push({
+              raw: lhs + ' ' + (opNorm === '->' ? '→' : '=') + ' ' + rhs,
+              lhs: lhs,
+              rhs: rhs,
+              op: opNorm,
+              label: lhsLabel,
+              compact: compact
+            });
+          }
+        }
+        return results;
+      }
+
+      function ensureVaultFormulaMeta(item) {
+        if (item._formulaPats) return item._formulaPats;
+        var seen = createSafeMap();
+        var rawPats = [];
+        var parts = String(item.formula || '').split('|');
+        for (var i = 0; i < parts.length; i += 1) {
+          var part = parts[i].trim();
+          var colonIdx = part.indexOf(':');
+          if (colonIdx >= 0 && colonIdx <= 18) part = part.slice(colonIdx + 1).trim();
+          var approxParts = part.split('≈');
+          for (var ap = 0; ap < approxParts.length; ap += 1) {
+            var c = compactFormulaExpr(approxParts[ap]);
+            if (c.length >= 4 && !seen[c]) {
+              seen[c] = true;
+              rawPats.push(c);
+            }
+          }
+        }
+        var aliases = VAULT_FORMULA_ALIASES[item.id] || [];
+        for (var a = 0; a < aliases.length; a += 1) {
+          var ac = compactFormulaExpr(aliases[a]);
+          if (ac.length >= 4 && !seen[ac]) {
+            seen[ac] = true;
+            rawPats.push(ac);
+          }
+        }
+        item._formulaPats = rawPats.map(function (pat) {
+          var useBounds = pat.length <= 8;
+          return {
+            pat: pat,
+            re: useBounds ? new RegExp('(?:^|[^a-z0-9_])' + escapeRegexStr(pat) + '(?:$|[^a-z0-9_])') : null
+          };
+        });
+        return item._formulaPats;
+      }
+
       function matchVaultDerivations(rawText) {
-        var textL = String(rawText || '').toLowerCase();
-        if (textL.length < 10) return [];
+        var rawStr = String(rawText || '');
+        var textL = rawStr.toLowerCase();
+        if (textL.length < 3) return [];
+        var normOpText = normalizeFormulaOpText(rawStr);
+        var snippets = extractEquationSnippets(rawStr);
         var scored = [];
 
         for (var i = 0; i < FORMULA_VAULT.length; i += 1) {
@@ -1741,17 +2260,50 @@
           if (!item._kwMeta) {
             item._kwMeta = item.keywords.map(function (rawKw) {
               var kw = rawKw.toLowerCase();
-              var isShort = kw.length <= 5 && kw.indexOf(' ') < 0 && kw.indexOf('=') < 0;
-              return { kw: kw, skip: kw.length < 4 && kw.indexOf('=') < 0, re: isShort ? compileShortKwRegex(kw) : null, score: kw.indexOf(' ') >= 0 ? 5 : 4 };
+              var isSingle = kw.indexOf(' ') < 0 && kw.indexOf('=') < 0;
+              var re = isSingle
+                ? (kw.length <= 5 ? compileShortKwRegex(kw) : new RegExp('\\b' + escapeRegexStr(kw)))
+                : null;
+              return {
+                kw: kw,
+                skip: kw.length < 4 || kw.indexOf('=') >= 0,
+                re: re,
+                score: kw.indexOf(' ') >= 0 ? 5 : (kw.length <= 5 ? 3 : 4)
+              };
             });
           }
           var score = 0;
+          var fpats = ensureVaultFormulaMeta(item);
+          var formulaHit = false;
+          for (var fp = 0; fp < fpats.length && !formulaHit; fp += 1) {
+            var entry = fpats[fp];
+            for (var sn = 0; sn < snippets.length; sn += 1) {
+              var snipC = snippets[sn].compact;
+              if (snipC === entry.pat || (entry.pat.length >= 6 && snipC.indexOf(entry.pat) >= 0)) {
+                score += 10;
+                formulaHit = true;
+                break;
+              }
+            }
+            if (!formulaHit) {
+              if (entry.re) {
+                if (entry.re.test(normOpText)) {
+                  score += 10;
+                  formulaHit = true;
+                }
+              } else if (normOpText.indexOf(entry.pat) >= 0) {
+                score += 10;
+                formulaHit = true;
+              }
+            }
+          }
+
           var meta = item._kwMeta;
           for (var k = 0; k < meta.length; k += 1) {
             var m = meta[k];
             if (m.skip) continue;
             if (m.re) {
-              if (m.re.test(textL)) score += 3;
+              if (m.re.test(textL)) score += m.score;
             } else if (textL.indexOf(m.kw) >= 0) {
               score += m.score;
             }
@@ -1763,7 +2315,95 @@
         }
 
         scored.sort(function (a, b) { return b.score - a.score; });
-        return scored.slice(0, 5).map(function (s) { return s.item.id; });
+        return scored.slice(0, 12).map(function (s) { return s.item.id; });
+      }
+
+      function extractNoteFormulas(rawText, matchedFormulaIds) {
+        var snippets = extractEquationSnippets(rawText);
+        if (snippets.length === 0) return [];
+
+        var coveredList = [];
+        var coveredMap = createSafeMap();
+        var ids = Array.isArray(matchedFormulaIds) ? matchedFormulaIds : [];
+        for (var i = 0; i < ids.length; i += 1) {
+          var vf = getFormulaById(ids[i]);
+          if (!vf) continue;
+          var pats = ensureVaultFormulaMeta(vf);
+          for (var p = 0; p < pats.length; p += 1) {
+            coveredMap[pats[p].pat] = true;
+            if (pats[p].pat.length >= 5) coveredList.push(pats[p].pat);
+          }
+        }
+
+        var extracted = [];
+        var seenExt = createSafeMap();
+        for (var s = 0; s < snippets.length && extracted.length < 10; s += 1) {
+          var snip = snippets[s];
+          if (coveredMap[snip.compact] || seenExt[snip.compact]) continue;
+
+          var isCoveredByVault = false;
+          for (var cv = 0; cv < coveredList.length; cv += 1) {
+            var vPat = coveredList[cv];
+            if (snip.compact.indexOf(vPat) >= 0 || (snip.compact.length >= 6 && vPat.indexOf(snip.compact) >= 0)) {
+              isCoveredByVault = true;
+              break;
+            }
+          }
+          if (isCoveredByVault) continue;
+          seenExt[snip.compact] = true;
+
+          // Check curated non-Vault formula library first
+          var extraHit = null;
+          for (var ex = 0; ex < KNOWN_EXTRA_FORMULAS.length; ex += 1) {
+            var ke = KNOWN_EXTRA_FORMULAS[ex];
+            for (var kp = 0; kp < ke.pats.length; kp += 1) {
+              if (snip.compact === ke.pats[kp] || (ke.pats[kp].length >= 7 && snip.compact.indexOf(ke.pats[kp]) >= 0)) {
+                extraHit = ke;
+                break;
+              }
+            }
+            if (extraHit) break;
+          }
+
+          if (extraHit) {
+            extracted.push({
+              id: 'ext-' + extracted.length,
+              title: extraHit.title,
+              subject: extraHit.subject,
+              formula: extraHit.formula,
+              variables: extraHit.variables.slice(),
+              derivationSteps: extraHit.derivationSteps.slice(),
+              examTip: extraHit.examTip,
+              source: 'From Your Notes'
+            });
+          } else {
+            var exp = explainFormulaExpression(snip.lhs, snip.rhs);
+            var vars = extractFriendlyVars(snip.rhs);
+            var customVars = [{ sym: snip.lhs, desc: 'Target quantity calculated by this equation' }];
+            for (var vi = 0; vi < Math.min(4, vars.length); vi += 1) {
+              customVars.push({ sym: vars[vi], desc: 'Input variable in ' + snip.rhs });
+            }
+            var varsListStr = vars.length > 0 ? vars.join(', ') : snip.rhs;
+            var customTitle = snip.label && !isGenericMetaLabel(snip.label)
+              ? titleCaseShort(snip.label)
+              : (exp.title + ' Formula');
+            extracted.push({
+              id: 'ext-' + extracted.length,
+              title: customTitle,
+              subject: 'Custom Formula',
+              formula: snip.raw,
+              variables: customVars,
+              derivationSteps: [
+                'Identify the target output (' + snip.lhs + ') and all input quantities (' + varsListStr + ') in matching units.',
+                exp.howItWorks,
+                'To solve for a different term, invert each operation step by step, then plug 1 vs. 2 into an input to verify direction of change.'
+              ],
+              examTip: exp.examTip,
+              source: 'From Your Notes'
+            });
+          }
+        }
+        return extracted;
       }
 
       /* ---------------- Curated Concept Explanation Knowledge Base ---------------- */
@@ -3080,7 +3720,10 @@
           howItWorks: howItWorks,
           analogy: 'Quick check: test plugging 1 vs. 2 for one variable in ' + rhs + ' to immediately see whether ' + lhs + ' rises, drops, or jumps faster.',
           examTip: 'Convert every variable to matching standard units before substituting into ' + lhs + ' = ' + rhs + '.',
-          relationship: { label: 'Formula Scaling', detail: relText }
+          freeMeaning: 'This custom equation for ' + title + ' was detected in your notes. Start your 7-day free trial or Pro plan to unlock the formula, scaling rules, and step-by-step breakdown.',
+          freeHow: 'Includes variable breakdown, direct/inverse scaling behavior, and algebraic rearrangement tips.',
+          freeTip: 'Unlock Formulas & Derivations with the 7-day free trial or any Pro plan.',
+          relationship: { label: 'Formula Scaling', detail: relText, isFormula: true }
         };
       }
 
@@ -3391,8 +4034,11 @@
           howItWorks: how,
           analogy: 'Worked example: ' + vf.example,
           examTip: vf.examTrap,
+          freeMeaning: 'In plain English, ' + vf.title + ' is a core ' + vf.subject + ' formula & derivation covered in your notes. Start your 7-day free trial or Pro plan to unlock the full equation, step-by-step derivation, and worked example.',
+          freeHow: 'Includes a ' + vf.derivation.length + '-step derivation' + (vf.solver ? ', interactive live solver,' : '') + ' worked example, and exam trap check.',
+          freeTip: 'Unlock Formulas & Derivations with the 7-day free trial or any Pro plan.',
           formulaId: vf.id,
-          relationship: { label: 'Formula Rule', detail: vf.title + ': ' + vf.formula }
+          relationship: { label: 'Formula Rule', detail: vf.title + ': ' + vf.formula, isFormula: true }
         };
       }
 
@@ -3418,7 +4064,7 @@
         return false;
       }
 
-      function buildBigPictureSummary(detectedSubject, explainedConcepts, matchedFormulaIds, relationships) {
+      function buildBigPictureSummary(detectedSubject, explainedConcepts, totalFormulaCount, relationships) {
         var titles = explainedConcepts.slice(0, 4).map(function (c) { return c.title; });
         var subjectLead = detectedSubject === 'General Study'
           ? 'These notes break down core ideas around '
@@ -3430,17 +4076,15 @@
             : titles.slice(0, -1).join(', ') + ', and ' + titles[titles.length - 1]);
 
         var extras = [];
-        if (matchedFormulaIds.length > 0) {
-          extras.push(matchedFormulaIds.length + ' matched derivation' + (matchedFormulaIds.length === 1 ? '' : 's'));
+        if (totalFormulaCount > 0) {
+          extras.push(totalFormulaCount + ' detected formula' + (totalFormulaCount === 1 ? '' : 's') + ' & derivation' + (totalFormulaCount === 1 ? '' : 's'));
         }
-        var hasFormula = explainedConcepts.some(function (c) { return Boolean(c.formula); });
         var hasCause = relationships.some(function (r) { return r.label === 'Cause → Effect' || r.label === 'If → Then'; });
         var hasProcess = explainedConcepts.some(function (c) { return c.kindBadge === 'Process Breakdown'; });
         var hasContrast = explainedConcepts.some(function (c) { return c.kindBadge === 'Key Contrast'; });
 
         if (hasCause) extras.push('cause-and-effect links');
         if (hasProcess) extras.push('input-to-output stages');
-        if (hasFormula) extras.push('variable scaling rules');
         if (hasContrast) extras.push('key distinctions to avoid mixing up');
 
         var tail = extras.length > 0
@@ -3459,7 +4103,7 @@
         var lineList = [];
         for (var rl = 0; rl < rawLines.length && lineList.length < MAX_SEGMENTS; rl += 1) {
           var stripped = normalizeSpaces(stripLeadingMarker(rawLines[rl]));
-          if (stripped.length >= 6) lineList.push(stripped);
+          if (stripped.length >= 6 || (stripped.length >= 3 && hasFormulaSignal(stripped))) lineList.push(stripped);
         }
 
         var segments = [];
@@ -3469,12 +4113,13 @@
           var splitSentences = cleaned.split(/(?<=[.!?])\s+|\n+/);
           for (var ss = 0; ss < splitSentences.length && segments.length < MAX_SEGMENTS; ss += 1) {
             var seg = normalizeSpaces(stripLeadingMarker(splitSentences[ss]));
-            if (seg.length >= 8) segments.push(seg);
+            if (seg.length >= 8 || (seg.length >= 3 && hasFormulaSignal(seg))) segments.push(seg);
           }
           if (segments.length === 0) segments = lineList;
         }
 
         var matchedFormulaIds = matchVaultDerivations(cleaned);
+        var extractedFormulas = extractNoteFormulas(cleaned, matchedFormulaIds);
         var matchedConcepts = matchConceptExplainers(cleaned);
         var detectedSubject = detectSubjectFromText(cleaned, matchedConcepts, matchedFormulaIds);
 
@@ -3490,7 +4135,8 @@
           var rk = (rel.label + ':' + rel.detail).toLowerCase();
           if (seenRel[rk]) return;
           seenRel[rk] = true;
-          relationships.push({ label: rel.label, detail: truncateText(rel.detail, 140) });
+          var autoIsFormula = Boolean(rel.isFormula) || rel.label === 'Core Rule' || rel.label === 'Matched Formula' || rel.label === 'Formula Rule' || rel.label === 'Formula Scaling' || rel.label === 'Formula Link';
+          relationships.push({ label: rel.label, detail: truncateText(rel.detail, 140), isFormula: autoIsFormula });
         }
 
         function pushExplained(obj) {
@@ -3510,6 +4156,15 @@
             hw = 'Break ' + t + ' into what triggers it, what changes, and what outcome follows.';
           }
 
+          var fm = normalizeSpaces(obj.freeMeaning || '');
+          var fh = normalizeSpaces(obj.freeHow || '');
+          var ft = normalizeSpaces(obj.freeTip || '');
+          if (hasFormulaSignal(sm) || hasFormulaSignal(hw) || hasFormulaSignal(obj.analogy || '') || hasFormulaSignal(obj.examTip || '')) {
+            if (!fm) fm = 'This concept (' + t + ') includes a formula from your notes. Start your 7-day free trial or Pro plan to unlock the full equation and breakdown.';
+            if (!fh) fh = 'Full equation breakdown, scaling behavior, and derivation steps unlock on Paid Pro and your 7-Day Free Trial.';
+            if (!ft) ft = 'Unlock Formulas & Derivations with the 7-day free trial or any Pro plan.';
+          }
+
           coveredTitles[tNorm] = true;
           explainedConcepts.push({
             title: t,
@@ -3519,6 +4174,9 @@
             howItWorks: hw,
             analogy: normalizeSpaces(obj.analogy || ''),
             examTip: normalizeSpaces(obj.examTip || ''),
+            freeMeaning: fm,
+            freeHow: fh,
+            freeTip: ft,
             formulaId: obj.formulaId || ''
           });
           if (obj.relationship) pushRelationship(obj.relationship);
@@ -3528,6 +4186,7 @@
         // Priority 1: Curated concept explainers
         for (var mc = 0; mc < matchedConcepts.length && explainedConcepts.length < 6; mc += 1) {
           var kb = matchedConcepts[mc];
+          var hasKbFormula = Boolean(kb.formula);
           var pushedKb = pushExplained({
             title: kb.title,
             kindBadge: 'Concept Explained',
@@ -3536,7 +4195,10 @@
             howItWorks: kb.howItWorks,
             analogy: kb.analogy || '',
             examTip: kb.examTip || '',
-            relationship: kb.formula ? { label: 'Core Rule', detail: kb.title + ': ' + kb.formula } : null
+            freeMeaning: hasKbFormula ? ('This ' + kb.subject + ' concept includes a core formula & derivation covered in your notes. Start your 7-day free trial or Pro plan to unlock the equation and full breakdown.') : '',
+            freeHow: hasKbFormula ? ('Full formula, plain-English mechanism, and exam tip unlock on Paid Pro and your 7-Day Free Trial.') : '',
+            freeTip: hasKbFormula ? 'Unlock Formulas & Derivations with the 7-day free trial or any Pro plan.' : '',
+            relationship: hasKbFormula ? { label: 'Core Rule', detail: kb.title + ': ' + kb.formula, isFormula: true } : null
           });
           if (pushedKb && kb.quiz) {
             curatedQuizzes.push({ title: kb.title, quiz: kb.quiz });
@@ -3550,7 +4212,31 @@
           if (!isTopicCovered(vf.title, coveredTitles)) {
             pushExplained(buildExplainedFromVault(vf));
           } else {
-            pushRelationship({ label: 'Matched Formula', detail: vf.title + ' — ' + vf.formula });
+            pushRelationship({ label: 'Matched Formula', detail: vf.title + ' — ' + vf.formula, isFormula: true });
+          }
+        }
+
+        // Priority 2.5: Custom & non-Vault formulas extracted directly from pasted notes
+        for (var ef = 0; ef < extractedFormulas.length && explainedConcepts.length < 8; ef += 1) {
+          var exF = extractedFormulas[ef];
+          var eSteps = exF.derivationSteps || [];
+          var exObj = {
+            title: exF.title,
+            kindBadge: 'Formula Explained',
+            formula: exF.formula,
+            simpleMeaning: eSteps[0] || ('Core equation detected from your notes: ' + exF.title + '.'),
+            howItWorks: eSteps.slice(1).join(' ') || 'Apply consistent units and invert operations to isolate any unknown variable.',
+            analogy: '',
+            examTip: exF.examTip || 'Check standard units before substituting values.',
+            freeMeaning: 'This equation (' + exF.title + ') was detected in your notes. Start your 7-day free trial or Pro plan to unlock the formula and step-by-step derivation.',
+            freeHow: 'Includes a ' + Math.max(1, eSteps.length) + '-step breakdown, variable guide, and exam tip.',
+            freeTip: 'Unlock Formulas & Derivations with the 7-day free trial or any Pro plan.',
+            relationship: { label: 'Formula Rule', detail: exF.title + ': ' + exF.formula, isFormula: true }
+          };
+          if (!isTopicCovered(exF.title, coveredTitles)) {
+            pushExplained(exObj);
+          } else {
+            pushRelationship(exObj.relationship);
           }
         }
 
@@ -3594,16 +4280,16 @@
           });
         }
 
-        var bigPicture = buildBigPictureSummary(detectedSubject, explainedConcepts, matchedFormulaIds, relationships);
+        var bigPicture = buildBigPictureSummary(detectedSubject, explainedConcepts, matchedFormulaIds.length + extractedFormulas.length, relationships);
 
-        // Quick self-check questions (test understanding in student's own words)
+        // Quick self-check questions (test understanding without leaking raw formulas on Free)
         var quickRecall = [];
         for (var qr = 0; qr < Math.min(3, explainedConcepts.length); qr += 1) {
           var qc = explainedConcepts[qr];
           if (qr === 0) {
             quickRecall.push('Explain ' + qc.title + ' in your own words without looking — what is its main job?');
           } else if (qr === 1 && qc.formula) {
-            quickRecall.push('In ' + qc.title + ' (' + qc.formula + '), what happens if you double the main input variable?');
+            quickRecall.push('In ' + qc.title + ', what happens if you double the main input variable?');
           } else if (qr === 1) {
             quickRecall.push('How does ' + qc.title + ' connect to ' + explainedConcepts[0].title + ' in this topic?');
           } else {
@@ -3611,7 +4297,7 @@
           }
         }
 
-        // Conceptual Flashcards (built from explanations, NEVER raw echoed lines)
+        // Conceptual Flashcards (built from explanations, with safe Free-tier copies for formula cards)
         var flashcards = explainedConcepts.slice(0, 8).map(function (c, idx) {
           var front;
           var back;
@@ -3629,21 +4315,29 @@
             back = c.simpleMeaning;
           }
           var hint = c.examTip || c.analogy || '';
+          var hasFormulaCard = Boolean(c.formula || c.formulaId || c.freeMeaning);
           return {
             id: 'fc-' + idx,
             front: front,
             back: truncateText(back, 260),
-            hint: hint ? truncateText(hint, 140) : ''
+            hint: hint ? truncateText(hint, 140) : '',
+            freeFront: hasFormulaCard ? ('What core concept does ' + c.title + ' cover in these notes?') : '',
+            freeBack: hasFormulaCard ? truncateText(c.freeMeaning || 'Unlock Formulas & Derivations with your 7-day free trial or Pro plan to study this formula card.', 240) : '',
+            freeHint: hasFormulaCard ? 'Full formula & derivation flashcards unlock on the 7-Day Free Trial and Pro plans.' : ''
           };
         });
 
         if (flashcards.length < 2) {
           var firstC = explainedConcepts[0];
+          var firstHasFormula = Boolean(firstC.formula || firstC.formulaId || firstC.freeMeaning);
           flashcards.push({
             id: 'fc-1',
             front: 'How does ' + firstC.title + ' work (or what trap should you watch for)?',
             back: truncateText(firstC.examTip || firstC.howItWorks, 260),
-            hint: firstC.analogy ? truncateText(firstC.analogy, 140) : ''
+            hint: firstC.analogy ? truncateText(firstC.analogy, 140) : '',
+            freeFront: firstHasFormula ? ('Why does ' + firstC.title + ' matter when solving problems?') : '',
+            freeBack: firstHasFormula ? truncateText(firstC.freeHow || firstC.freeMeaning || 'Unlock Formulas & Derivations with your 7-day free trial or Pro plan.', 240) : '',
+            freeHint: firstHasFormula ? 'Full formula & derivation flashcards unlock on the 7-Day Free Trial and Pro plans.' : ''
           });
         }
 
@@ -3669,13 +4363,15 @@
             prompt: qObj.prompt,
             options: shuffledOpts,
             correctIndex: cIdx,
-            explanation: qObj.explanation
+            explanation: qObj.explanation,
+            isFormulaQuiz: hasFormulaSignal(qObj.prompt + ' ' + qObj.correct + ' ' + qObj.explanation)
           });
         }
 
         for (var q = 0; q < explainedConcepts.length && quiz.length < 6; q += 1) {
           var item = explainedConcepts[q];
           if (usedQuizTitles[normalizeForCompare(item.title)]) continue;
+          var isFormulaQ = Boolean(item.formula || item.formulaId || item.freeMeaning);
           var askDef = (quiz.length % 2 === 0);
           var seed = simpleHash(item.title + ':' + q + ':' + cleaned.length);
           var correctText = askDef ? truncateText(item.simpleMeaning, 108) : item.title;
@@ -3690,9 +4386,11 @@
           otherIndices = deterministicShuffle(otherIndices, seed);
 
           for (var d = 0; d < otherIndices.length && options.length < 4; d += 1) {
+            var otherItem = explainedConcepts[otherIndices[d]];
+            if (askDef && !isFormulaQ && Boolean(otherItem.freeMeaning)) continue;
             var cand = askDef
-              ? truncateText(explainedConcepts[otherIndices[d]].simpleMeaning, 108)
-              : explainedConcepts[otherIndices[d]].title;
+              ? truncateText(otherItem.simpleMeaning, 108)
+              : otherItem.title;
             var candKey = cand.toLowerCase();
             if (cand && !used[candKey]) {
               used[candKey] = true;
@@ -3724,7 +4422,8 @@
               : 'Which concept matches this plain-English explanation: “' + truncateText(item.simpleMeaning, 118) + '”?',
             options: finalOptions,
             correctIndex: correctIndex,
-            explanation: item.title + ': ' + item.simpleMeaning + (item.examTip ? ' Tip: ' + item.examTip : '')
+            explanation: item.title + ': ' + item.simpleMeaning + (item.examTip ? ' Tip: ' + item.examTip : ''),
+            isFormulaQuiz: isFormulaQ
           });
         }
 
@@ -3754,6 +4453,7 @@
           flashcards: flashcards,
           quiz: quiz,
           matchedFormulaIds: matchedFormulaIds,
+          extractedFormulas: extractedFormulas,
           generatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
       }
@@ -3782,6 +4482,7 @@
           }
         }
         if (!Array.isArray(kit.matchedFormulaIds)) kit.matchedFormulaIds = [];
+        if (!Array.isArray(kit.extractedFormulas)) return false;
         if (!Array.isArray(kit.relationships)) kit.relationships = [];
         if (!Array.isArray(kit.quickRecall)) kit.quickRecall = [];
         if (typeof kit.detectedSubject !== 'string') kit.detectedSubject = 'General Study';
@@ -3993,7 +4694,7 @@
           ownerPinHash: DEFAULT_OWNER_PIN_DIGEST,
           ownerFailCount: 0,
           ownerLockoutUntil: 0,
-          workspaceMode: 'vault', // 'vault' | 'notes'
+          workspaceMode: 'notes', // 'vault' | 'notes'
           ownerTab: 'calculator', // 'calculator' | 'controls' | 'sales'
           outputTab: 'sheet', // 'sheet' | 'derivations' | 'cards' | 'quiz'
           vaultSubject: 'All',
@@ -4105,7 +4806,7 @@
         var saved = safeReadStorage();
         if (!saved || typeof saved !== 'object') return def;
         try {
-          var notesText = typeof saved.notesInput === 'string' && saved.notesInput.trim().length >= 20
+          var notesText = typeof saved.notesInput === 'string' && (saved.notesInput.trim().length >= 12 || (saved.notesInput.trim().length >= 3 && hasFormulaSignal(saved.notesInput)))
             ? sanitizeText(saved.notesInput, MAX_NOTE_CHARS)
             : def.notesInput;
           var validTier = (saved.tier === 'trial' || saved.tier === 'pro') ? saved.tier : 'free';
@@ -4155,7 +4856,7 @@
             ownerPinHash: validHash,
             ownerFailCount: rawFail,
             ownerLockoutUntil: safeLock,
-            workspaceMode: saved.workspaceMode === 'notes' ? 'notes' : 'vault',
+            workspaceMode: saved.workspaceMode === 'vault' ? 'vault' : 'notes',
             ownerTab: ['calculator', 'controls', 'sales'].indexOf(saved.ownerTab) >= 0 ? saved.ownerTab : 'calculator',
             outputTab: ['sheet', 'derivations', 'cards', 'quiz'].indexOf(saved.outputTab) >= 0 ? saved.outputTab : 'sheet',
             vaultSubject: SUBJECTS.indexOf(saved.vaultSubject) >= 0 ? saved.vaultSubject : 'All',
@@ -4492,6 +5193,11 @@
       }
 
       function openFormulaModal(id) {
+        if (!hasProAccess()) {
+          var lockedItem = getFormulaById(id);
+          openUpgradeModal('Formulas & step-by-step derivations' + (lockedItem ? ' (' + lockedItem.title + ')' : '') + ' are exclusive to Paid Pro and the 7-Day Free Trial.');
+          return;
+        }
         var item = getFormulaById(id);
         if (!item) return;
         state.activeFormulaId = item.id;
@@ -4733,10 +5439,11 @@
 
       function renderWorkspaceModeTabsHtml() {
         var vActive = state.workspaceMode === 'vault';
+        var proUnlocked = hasProAccess();
         return (
           '<button type="button" id="ws-tab-vault" data-action="set-workspace-mode" data-wsmode="vault" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ' +
             (vActive ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]') +
-          '">Formulas &amp; Derivations (' + FORMULA_VAULT.length + ')</button>' +
+          '">' + (proUnlocked ? 'Formulas &amp; Derivations (' + FORMULA_VAULT.length + ')' : '🔒 Formulas &amp; Derivations (' + FORMULA_VAULT.length + ') · 7d Free') + '</button>' +
           '<button type="button" id="ws-tab-notes" data-action="set-workspace-mode" data-wsmode="notes" class="tab-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 ' +
             (!vActive ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]') +
           '">Notes → Study Kit</button>'
@@ -4758,11 +5465,15 @@
       }
 
       function renderVaultGridHtml() {
+        var proUnlocked = hasProAccess();
         var matches = searchVault(state.vaultQuery, state.vaultSubject);
         if (matches.length === 0) {
           var suggestions = FORMULA_VAULT.slice(0, 3);
           var suggHtml = suggestions.map(function (it) {
-            return '<button type="button" data-action="open-formula" data-id="' + escapeHtml(it.id) + '" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">' + escapeHtml(it.title) + '</button>';
+            if (proUnlocked) {
+              return '<button type="button" data-action="open-formula" data-id="' + escapeHtml(it.id) + '" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">' + escapeHtml(it.title) + '</button>';
+            }
+            return '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + escapeHtml(it.title) + ' formula &amp; derivation free for 7 days" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">🔒 ' + escapeHtml(it.title) + '</button>';
           }).join('');
 
           return (
@@ -4786,6 +5497,25 @@
         var shown = matches.slice(0, cap);
 
         var cardsHtml = shown.map(function (item) {
+          if (!proUnlocked) {
+            return (
+              '<article class="shadow-card shadow-card-hover flex flex-col rounded-2xl bg-[var(--card)] border border-[var(--card-border)] p-5 min-w-0">' +
+                '<div class="flex items-center justify-between gap-2 text-xs">' +
+                  '<span class="px-2.5 py-0.5 rounded-full font-semibold tint-primary">' + escapeHtml(item.subject) + '</span>' +
+                  '<span class="text-[var(--muted-foreground)]">' + (item.solver ? 'Live solver · ' : '') + item.derivation.length + ' steps</span>' +
+                '</div>' +
+                '<h3 class="text-base font-bold tracking-[-0.015em] mt-3 leading-snug">' + escapeHtml(item.title) + '</h3>' +
+                '<div class="rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] px-3.5 py-4 mt-3 text-xs text-[var(--muted-foreground)] leading-relaxed flex-1">' +
+                  '<span class="font-semibold text-[var(--foreground)] block mb-0.5">🔒 Formula &amp; step-by-step derivation locked</span>' +
+                  'Included with Paid Pro &amp; your 7-Day Free Trial (' + formatZero() + ' today).' +
+                '</div>' +
+                '<div class="mt-4 pt-3 border-t border-[var(--border)]">' +
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + escapeHtml(item.title) + ' formula, derivation &amp; solver free for 7 days" class="btn-press w-full px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Unlock with 7-Day Free Trial →</button>' +
+                '</div>' +
+              '</article>'
+            );
+          }
+
           return (
             '<article class="shadow-card shadow-card-hover flex flex-col rounded-2xl bg-[var(--card)] border border-[var(--card-border)] p-5 min-w-0">' +
               '<div class="flex items-center justify-between gap-2 text-xs">' +
@@ -4819,8 +5549,24 @@
       }
 
       function renderVaultSectionHtml() {
+        var proUnlocked = hasProAccess();
+        var lockBanner = !proUnlocked
+          ? '<div class="rounded-2xl bg-[var(--card)] border border-[var(--primary)] ring-primary-soft shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">' +
+              '<div class="space-y-1.5 min-w-0">' +
+                '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold tint-primary">Paid Pro &amp; 7-Day Free Trial Only</span>' +
+                '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">Unlock all ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Derivations &amp; 16 Live Solvers</h3>' +
+                '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">Get full access free for 7 days (' + formatZero() + ' today, cancel anytime) or with any Pro plan — including auto-detected formulas from your pasted notes.</p>' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center gap-2.5 shrink-0">' +
+                '<button type="button" data-action="open-upgrade" data-reason="Unlock all ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations &amp; 16 live solvers free for 7 days" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Start 7-Day Free Trial</button>' +
+                '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap">View Pro Plans</a>' +
+              '</div>' +
+            '</div>'
+          : '';
+
         return (
           '<div class="panel-in space-y-5">' +
+            lockBanner +
             '<div class="flex flex-col sm:flex-row sm:items-center gap-3">' +
               '<div class="relative flex-1 min-w-0">' +
                 '<label for="vault-search-input" class="sr-only">Search formulas and derivations</label>' +
@@ -4866,10 +5612,11 @@
       }
 
       function renderOutputTabsHtml() {
-        var dCount = (state.kit.matchedFormulaIds || []).length;
+        var totalFormulas = (state.kit.matchedFormulaIds || []).length + (state.kit.extractedFormulas || []).length;
+        var proUnlocked = hasProAccess();
         return [
           { id: 'sheet', label: 'Explained Guide' },
-          { id: 'derivations', label: 'Derivations (' + dCount + ')' },
+          { id: 'derivations', label: (proUnlocked ? 'Formulas & Derivations (' + totalFormulas + ')' : '🔒 Formulas & Derivations (' + totalFormulas + ')') },
           { id: 'cards', label: 'Flashcards (' + state.kit.flashcards.length + ')' },
           { id: 'quiz', label: 'Practice Quiz (' + state.kit.quiz.length + ')' }
         ].map(function (t) {
@@ -4921,9 +5668,9 @@
                 '</div>' +
                 '<p class="text-sm text-[var(--muted-foreground)] mt-3">' + escapeHtml(p.desc) + '</p>' +
                 '<ul class="space-y-2.5 mt-4 pt-4 border-t border-[var(--border)] text-sm text-[var(--foreground)]">' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Full Formula &amp; Derivation Vault</li>' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Unlimited daily study kits</li>' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Full quiz + 60s timed exam mode</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> All ' + FORMULA_VAULT.length + '+ Formulas, Derivations &amp; Live Solvers</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Auto-detected formulas from pasted notes</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Unlimited daily kits &amp; 60s timed exam mode</li>' +
                   '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Printable sheets &amp; ad-free study</li>' +
                 '</ul>' +
               '</div>' +
@@ -4944,28 +5691,97 @@
         var kit = state.kit;
         var proUnlocked = hasProAccess();
         var animClass = animate ? 'panel-in ' : '';
+        var matchedVault = (kit.matchedFormulaIds || []).map(getFormulaById).filter(Boolean);
+        var extracted = Array.isArray(kit.extractedFormulas) ? kit.extractedFormulas : [];
+        var totalFormulas = matchedVault.length + extracted.length;
 
         if (state.outputTab === 'sheet') {
           var concepts = kit.explainedConcepts || [];
-          var relationships = kit.relationships || [];
+          var relationships = (kit.relationships || []).filter(function (r) {
+            return proUnlocked || !isFormulaRelationship(r);
+          });
           var quickRecall = kit.quickRecall || [];
 
+          var notesFormulasBanner = '';
+          if (totalFormulas > 0) {
+            if (proUnlocked) {
+              var bannerRows = '';
+              matchedVault.forEach(function (vf) {
+                bannerRows +=
+                  '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[var(--card)] border border-[var(--border)]">' +
+                    '<div class="min-w-0">' +
+                      '<div class="flex flex-wrap items-center gap-2">' +
+                        '<span class="text-xs font-bold text-[var(--foreground)]">' + escapeHtml(vf.title) + '</span>' +
+                        '<span class="px-2 py-0.5 rounded-full text-xs font-medium tint-primary">' + escapeHtml(vf.subject) + '</span>' +
+                      '</div>' +
+                      '<div class="font-mono text-xs sm:text-sm font-semibold text-[var(--foreground)] mt-1 break-words">' + escapeHtml(vf.formula) + '</div>' +
+                    '</div>' +
+                    '<button type="button" data-action="open-formula" data-id="' + escapeHtml(vf.id) + '" class="btn-press px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap self-start sm:self-auto shrink-0">' + (vf.solver ? 'Derivation &amp; Solver →' : 'Open Derivation →') + '</button>' +
+                  '</div>';
+              });
+              extracted.forEach(function (ef) {
+                bannerRows +=
+                  '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[var(--card)] border border-[var(--border)]">' +
+                    '<div class="min-w-0">' +
+                      '<div class="flex flex-wrap items-center gap-2">' +
+                        '<span class="text-xs font-bold text-[var(--foreground)]">' + escapeHtml(ef.title) + '</span>' +
+                        '<span class="px-2 py-0.5 rounded-full text-xs font-medium tint-success">' + escapeHtml(ef.source || 'From Your Notes') + '</span>' +
+                      '</div>' +
+                      '<div class="font-mono text-xs sm:text-sm font-semibold text-[var(--foreground)] mt-1 break-words">' + escapeHtml(ef.formula) + '</div>' +
+                    '</div>' +
+                    '<button type="button" data-action="set-output-tab" data-tab="derivations" class="btn-press px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap self-start sm:self-auto shrink-0">View Steps →</button>' +
+                  '</div>';
+              });
+              notesFormulasBanner =
+                '<div class="rounded-xl bg-[var(--content)] border border-[var(--primary)] p-4 space-y-3">' +
+                  '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                    '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--primary)]">Formulas &amp; Derivations Found in Your Notes (' + totalFormulas + ')</div>' +
+                    '<button type="button" data-action="set-output-tab" data-tab="derivations" class="text-xs font-semibold text-[var(--link)] hover:underline whitespace-nowrap">View All Step-by-Step Derivations →</button>' +
+                  '</div>' +
+                  '<div class="space-y-2">' + bannerRows + '</div>' +
+                '</div>';
+            } else {
+              notesFormulasBanner =
+                '<div class="rounded-xl bg-[var(--content)] border border-[var(--primary)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-sm font-bold text-[var(--foreground)]">🔒 ' + totalFormulas + ' Formula' + (totalFormulas === 1 ? '' : 's') + ' &amp; Derivation' + (totalFormulas === 1 ? '' : 's') + ' detected in your pasted notes</div>' +
+                    '<p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed">Formulas &amp; step-by-step derivations are available on Paid Pro and your 7-Day Free Trial (' + formatZero() + ' today).</p>' +
+                  '</div>' +
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + totalFormulas + ' formula' + (totalFormulas === 1 ? '' : 's') + ' &amp; step-by-step derivations from your notes free for 7 days" class="btn-press px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap shrink-0 self-start sm:self-auto">Unlock Free for 7 Days →</button>' +
+                '</div>';
+            }
+          }
+
           var conceptCards = concepts.map(function (c) {
-            var formulaBlock = c.formula
-              ? '<div class="formula-box rounded-lg px-3 py-2 font-mono text-xs sm:text-sm font-semibold text-[var(--foreground)] break-words">' + escapeHtml(c.formula) + '</div>'
-              : '';
-            var analogyBlock = c.analogy
+            var hasFormulaRef = Boolean(c.formula || c.formulaId);
+            var formulaBlock = '';
+            if (hasFormulaRef) {
+              if (proUnlocked && c.formula) {
+                formulaBlock = '<div class="formula-box rounded-lg px-3 py-2 font-mono text-xs sm:text-sm font-semibold text-[var(--foreground)] break-words">' + escapeHtml(c.formula) + '</div>';
+              } else if (!proUnlocked) {
+                formulaBlock =
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock formulas &amp; step-by-step derivations free for 7 days" class="btn-press w-full text-left rounded-lg px-3 py-2 text-xs font-semibold tint-primary border border-[var(--border)] hover:border-[var(--primary)]">' +
+                    '🔒 Formula &amp; derivation locked · 7-Day Free Trial / Pro' +
+                  '</button>';
+              }
+            }
+            var meaningText = proUnlocked ? c.simpleMeaning : (c.freeMeaning || c.simpleMeaning);
+            var howText = proUnlocked ? c.howItWorks : (c.freeHow || c.howItWorks);
+            var analogyBlock = (proUnlocked && c.analogy) || (!proUnlocked && !c.freeMeaning && c.analogy)
               ? '<p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--foreground)]">Example / intuition:</strong> ' + escapeHtml(c.analogy) + '</p>'
               : '';
+            var tipText = proUnlocked ? c.examTip : (c.freeTip || c.examTip);
             var footerRow = '';
-            if (c.examTip || c.formulaId) {
+            if (tipText || c.formulaId) {
               footerRow =
                 '<div class="pt-2.5 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
-                  (c.examTip
-                    ? '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--warning)]">Exam tip:</strong> ' + escapeHtml(c.examTip) + '</p>'
+                  (tipText
+                    ? '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--warning)]">Exam tip:</strong> ' + escapeHtml(tipText) + '</p>'
                     : '<span></span>') +
                   (c.formulaId
-                    ? '<button type="button" data-action="open-formula" data-id="' + escapeHtml(c.formulaId) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold tint-primary border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap self-start sm:self-auto shrink-0">Open Derivation &amp; Solver →</button>'
+                    ? (proUnlocked
+                        ? '<button type="button" data-action="open-formula" data-id="' + escapeHtml(c.formulaId) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold tint-primary border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap self-start sm:self-auto shrink-0">Open Derivation &amp; Solver →</button>'
+                        : '<button type="button" data-action="open-upgrade" data-reason="Unlock ' + escapeHtml(c.title) + ' derivation &amp; live solver free for 7 days" class="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold tint-primary border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap self-start sm:self-auto shrink-0">🔒 Unlock Derivation (7d Free)</button>')
                     : '') +
                 '</div>';
             }
@@ -4976,8 +5792,8 @@
                   '<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] shrink-0">' + escapeHtml(c.kindBadge || 'Concept Explained') + '</span>' +
                 '</div>' +
                 formulaBlock +
-                '<p class="text-sm text-[var(--foreground)] leading-relaxed"><strong class="text-[var(--primary)]">In simple words:</strong> ' + escapeHtml(c.simpleMeaning) + '</p>' +
-                '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--foreground)]">How it works:</strong> ' + escapeHtml(c.howItWorks) + '</p>' +
+                '<p class="text-sm text-[var(--foreground)] leading-relaxed"><strong class="text-[var(--primary)]">In simple words:</strong> ' + escapeHtml(meaningText) + '</p>' +
+                '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed"><strong class="text-[var(--foreground)]">How it works:</strong> ' + escapeHtml(howText) + '</p>' +
                 analogyBlock +
                 footerRow +
               '</div>'
@@ -5022,8 +5838,8 @@
             '<div class="' + animClass + 'space-y-5">' +
               '<div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--border)]">' +
                 '<div class="min-w-0">' +
-                  '<h3 class="text-lg font-bold tracking-[-0.02em] truncate">' + escapeHtml(kit.title) + '</h3>' +
-                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + concepts.length + ' concepts explained · ' + (kit.matchedFormulaIds || []).length + ' matched derivations · ' + kit.quiz.length + ' quiz Qs · ' + escapeHtml(kit.generatedAt) + (kit.truncated ? ' · First 25k chars used' : '') + '</p>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em] truncate">' + escapeHtml((!proUnlocked && hasFormulaSignal(kit.title)) ? ((kit.detectedSubject || 'General Study') + ' Study Kit') : kit.title) + '</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + concepts.length + ' concepts explained · ' + totalFormulas + ' formulas &amp; derivations · ' + kit.quiz.length + ' quiz Qs · ' + escapeHtml(kit.generatedAt) + (kit.truncated ? ' · First 25k chars used' : '') + '</p>' +
                 '</div>' +
                 '<div class="flex flex-wrap items-center gap-2">' +
                   '<button type="button" id="copy-sheet-btn" data-action="copy-sheet" class="btn-press px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Copy Guide</button>' +
@@ -5043,6 +5859,8 @@
                 '<p class="text-sm text-[var(--foreground)] leading-relaxed">' + escapeHtml(kit.bigPicture || '') + '</p>' +
               '</div>' +
 
+              notesFormulasBanner +
+
               '<div class="space-y-3">' +
                 '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">Concept-by-Concept Explanations</div>' +
                 '<div class="space-y-3">' + conceptCards + '</div>' +
@@ -5055,20 +5873,66 @@
         }
 
         if (state.outputTab === 'derivations') {
-          var matched = (kit.matchedFormulaIds || []).map(getFormulaById).filter(Boolean);
-          if (matched.length === 0) {
+          if (!proUnlocked) {
+            var lockedRows = '';
+            matchedVault.forEach(function (vf) {
+              lockedRows +=
+                '<div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)]">' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-xs font-semibold text-[var(--primary)]">' + escapeHtml(vf.subject) + '</div>' +
+                    '<div class="text-sm font-bold text-[var(--foreground)] truncate">' + escapeHtml(vf.title) + '</div>' +
+                  '</div>' +
+                  '<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--content)] text-[var(--muted-foreground)] shrink-0">🔒 ' + vf.derivation.length + ' steps' + (vf.solver ? ' + solver' : '') + '</span>' +
+                '</div>';
+            });
+            extracted.forEach(function (ef) {
+              lockedRows +=
+                '<div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)]">' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-xs font-semibold text-[var(--success)]">' + escapeHtml(ef.source || 'From Your Notes') + '</div>' +
+                    '<div class="text-sm font-bold text-[var(--foreground)] truncate">' + escapeHtml(ef.title) + '</div>' +
+                  '</div>' +
+                  '<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--content)] text-[var(--muted-foreground)] shrink-0">🔒 Step-by-step</span>' +
+                '</div>';
+            });
+
+            return (
+              '<div class="' + animClass + 'rounded-2xl bg-[var(--content)] border border-[var(--primary)] p-5 sm:p-6 space-y-4">' +
+                '<div class="space-y-1.5">' +
+                  '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold tint-primary">Paid Pro &amp; 7-Day Free Trial Only</span>' +
+                  '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">' +
+                    (totalFormulas > 0
+                      ? '🔒 ' + totalFormulas + ' Formula' + (totalFormulas === 1 ? '' : 's') + ' &amp; Derivation' + (totalFormulas === 1 ? '' : 's') + ' Detected in Your Notes'
+                      : '🔒 Formulas &amp; Derivations — Paid Pro &amp; 7-Day Free Trial') +
+                  '</h3>' +
+                  '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">' +
+                    (totalFormulas > 0
+                      ? 'Start your 7-day free trial (' + formatZero() + ' today, cancel anytime) or upgrade to Pro to reveal every equation, step-by-step derivation, live solver, and printable sheet — your pasted notes stay right where they are.'
+                      : 'Start your 7-day free trial (' + formatZero() + ' today, cancel anytime) to unlock auto-detected note formulas plus all ' + FORMULA_VAULT.length + ' Vault derivations &amp; 16 live solvers.') +
+                  '</p>' +
+                '</div>' +
+                (lockedRows ? '<div class="space-y-2">' + lockedRows + '</div>' : '') +
+                '<div class="flex flex-wrap items-center gap-3 pt-1">' +
+                  '<button type="button" data-action="open-upgrade" data-reason="Unlock all formulas, step-by-step derivations &amp; 16 live solvers free for 7 days" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start 7-Day Free Trial · ' + formatZero() + ' Today</button>' +
+                  '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]">View Pro Plans</a>' +
+                '</div>' +
+              '</div>'
+            );
+          }
+
+          if (totalFormulas === 0) {
             return (
               '<div class="' + animClass + 'py-8 text-center space-y-4">' +
                 '<div>' +
-                  '<div class="text-base font-bold">No preset derivation matched these notes</div>' +
-                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Browse all ' + FORMULA_VAULT.length + ' step-by-step derivations across Physics, Math, Chemistry, Biology &amp; CS.</p>' +
+                  '<div class="text-base font-bold">No formulas detected in these notes yet</div>' +
+                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Paste any equation like F = ma, PV = nRT, or E = mc² in your notes — or browse all ' + FORMULA_VAULT.length + ' step-by-step derivations in the Formula Vault.</p>' +
                 '</div>' +
                 '<button type="button" data-action="set-workspace-mode" data-wsmode="vault" class="btn-press px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Browse Formula Vault</button>' +
               '</div>'
             );
           }
 
-          var dCards = matched.map(function (item) {
+          var dCards = matchedVault.map(function (item) {
             var stepsList = item.derivation.map(function (st, sIdx) {
               return (
                 '<li class="flex items-start gap-2.5 text-sm leading-relaxed">' +
@@ -5082,10 +5946,10 @@
               '<div class="p-4 sm:p-5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-3">' +
                 '<div class="flex flex-wrap items-start justify-between gap-2">' +
                   '<div>' +
-                    '<span class="text-xs font-semibold text-[var(--primary)]">' + escapeHtml(item.subject) + '</span>' +
+                    '<span class="text-xs font-semibold text-[var(--primary)]">' + escapeHtml(item.subject) + ' · Vault Derivation</span>' +
                     '<h4 class="text-base font-bold">' + escapeHtml(item.title) + '</h4>' +
                   '</div>' +
-                  '<button type="button" data-action="open-formula" data-id="' + escapeHtml(item.id) + '" class="btn-press px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]">' + (item.solver ? 'Full View &amp; Solver' : 'Open Full View') + '</button>' +
+                  '<button type="button" data-action="open-formula" data-id="' + escapeHtml(item.id) + '" class="btn-press px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]">' + (item.solver ? 'Full View &amp; Live Solver' : 'Open Full View') + '</button>' +
                 '</div>' +
                 '<div class="formula-box rounded-lg px-3 py-2 font-mono text-xs sm:text-sm font-semibold">' + escapeHtml(item.formula) + '</div>' +
                 '<ol class="space-y-2 pt-1">' + stepsList + '</ol>' +
@@ -5093,10 +5957,41 @@
             );
           }).join('');
 
+          var eCards = extracted.map(function (ef) {
+            var varsHtml = Array.isArray(ef.variables) && ef.variables.length > 0
+              ? '<div class="flex flex-wrap gap-1.5">' + ef.variables.map(function (v) {
+                  return '<span class="px-2 py-0.5 rounded-md text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]"><strong class="font-mono text-[var(--foreground)]">' + escapeHtml(v.sym) + '</strong>: ' + escapeHtml(v.desc) + '</span>';
+                }).join('') + '</div>'
+              : '';
+            var eSteps = (ef.derivationSteps || []).map(function (st, sIdx) {
+              return (
+                '<li class="flex items-start gap-2.5 text-sm leading-relaxed">' +
+                  '<span class="w-5 h-5 rounded-full text-xs font-bold tint-success flex items-center justify-center shrink-0 mt-0.5">' + (sIdx + 1) + '</span>' +
+                  '<span class="text-[var(--foreground)]">' + escapeHtml(st) + '</span>' +
+                '</li>'
+              );
+            }).join('');
+            return (
+              '<div class="p-4 sm:p-5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-3">' +
+                '<div class="flex flex-wrap items-start justify-between gap-2">' +
+                  '<div>' +
+                    '<span class="text-xs font-semibold text-[var(--success)]">' + escapeHtml(ef.source || 'From Your Notes') + ' · ' + escapeHtml(ef.subject || 'Custom Formula') + '</span>' +
+                    '<h4 class="text-base font-bold">' + escapeHtml(ef.title) + '</h4>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="formula-box rounded-lg px-3 py-2 font-mono text-xs sm:text-sm font-semibold">' + escapeHtml(ef.formula) + '</div>' +
+                varsHtml +
+                '<ol class="space-y-2 pt-1">' + eSteps + '</ol>' +
+                (ef.examTip ? '<p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]"><strong class="text-[var(--warning)]">Exam tip:</strong> ' + escapeHtml(ef.examTip) + '</p>' : '') +
+              '</div>'
+            );
+          }).join('');
+
           return (
             '<div class="' + animClass + 'space-y-4">' +
-              '<div class="text-xs text-[var(--muted-foreground)]">Auto-matched <strong class="text-[var(--foreground)]">' + matched.length + ' step-by-step derivation' + (matched.length === 1 ? '' : 's') + '</strong> from your pasted notes.</div>' +
-              dCards +
+              '<div class="text-xs text-[var(--muted-foreground)]">Detected <strong class="text-[var(--foreground)]">' + totalFormulas + ' formula' + (totalFormulas === 1 ? '' : 's') + ' &amp; derivation' + (totalFormulas === 1 ? '' : 's') + '</strong> from your pasted notes' + (matchedVault.length > 0 && extracted.length > 0 ? ' (' + matchedVault.length + ' matched from Vault · ' + extracted.length + ' extracted from notes).' : '.') + '</div>' +
+              (dCards ? '<div class="space-y-3">' + (extracted.length > 0 ? '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">Matched Vault Derivations</div>' : '') + dCards + '</div>' : '') +
+              (eCards ? '<div class="space-y-3"><div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">Formulas Extracted From Your Notes</div>' + eCards + '</div>' : '') +
             '</div>'
           );
         }
@@ -5112,6 +6007,9 @@
           }
           var pct = cards.length > 0 ? Math.round((masteredCount / cards.length) * 100) : 0;
           var isMastered = card && Boolean(state.masteredIds[card.id]);
+          var cardFront = card ? (proUnlocked ? card.front : (card.freeFront || card.front)) : '';
+          var cardBack = card ? (proUnlocked ? card.back : (card.freeBack || card.back)) : '';
+          var cardHint = card ? (proUnlocked ? card.hint : (card.freeHint || card.hint)) : '';
 
           return (
             '<div class="' + animClass + 'space-y-5">' +
@@ -5135,10 +6033,10 @@
                     '</div>' +
                     '<div class="space-y-3">' +
                       '<div class="text-base sm:text-lg font-bold tracking-[-0.015em] leading-snug text-[var(--foreground)]">' +
-                        escapeHtml(state.cardFlipped ? card.back : card.front) +
+                        escapeHtml(state.cardFlipped ? cardBack : cardFront) +
                       '</div>' +
-                      (state.cardFlipped && card.hint
-                        ? '<div class="text-xs sm:text-sm font-normal text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] leading-relaxed"><strong class="text-[var(--foreground)]">Memory tip:</strong> ' + escapeHtml(card.hint) + '</div>'
+                      (state.cardFlipped && cardHint
+                        ? '<div class="text-xs sm:text-sm font-normal text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] leading-relaxed"><strong class="text-[var(--foreground)]">Memory tip:</strong> ' + escapeHtml(cardHint) + '</div>'
                         : '') +
                     '</div>' +
                     '<div class="text-xs text-[var(--muted-foreground)]">' + (state.cardFlipped ? 'Tap card to flip back to prompt' : 'Tap card to reveal explanation →') + '</div>' +
@@ -5161,9 +6059,10 @@
 
         // Quiz tab
         var allQuestions = kit.quiz || [];
-        var visibleCount = proUnlocked ? allQuestions.length : Math.min(3, allQuestions.length);
-        var visibleQuestions = allQuestions.slice(0, visibleCount);
-        var lockedCount = Math.max(0, allQuestions.length - visibleCount);
+        var visibleQuestions = proUnlocked
+          ? allQuestions
+          : allQuestions.filter(function (q) { return !q.isFormulaQuiz; }).slice(0, 3);
+        var lockedCount = Math.max(0, allQuestions.length - visibleQuestions.length);
 
         var answered = 0;
         var correct = 0;
@@ -5247,7 +6146,7 @@
             (lockedCount > 0
               ? '<div class="p-4 rounded-xl bg-[var(--content)] border border-[var(--primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
                   '<div>' +
-                    '<div class="text-sm font-bold">' + lockedCount + ' more practice question' + (lockedCount === 1 ? '' : 's') + ' unlocked with Pro</div>' +
+                    '<div class="text-sm font-bold">' + (visibleQuestions.length === 0 ? '🔒 ' + lockedCount + ' formula &amp; derivation practice question' + (lockedCount === 1 ? '' : 's') + ' unlocked with 7-Day Free Trial &amp; Pro' : lockedCount + ' more practice question' + (lockedCount === 1 ? '' : 's') + ' unlocked with Pro') + '</div>' +
                     '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Try full quizzes, 60s timed exam mode, printable exports &amp; ad-free study free for 1 week.</p>' +
                   '</div>' +
                   '<button type="button" data-action="open-upgrade" data-reason="Unlock all quiz questions &amp; 60s Timed Exam Mode free for 7 days" class="btn-press px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">Unlock Free for 7 Days</button>' +
@@ -5276,7 +6175,7 @@
                 '<textarea id="notes-textarea" rows="10" maxlength="' + MAX_NOTE_CHARS + '" placeholder="Paste bullet points, formulas, or class paragraphs — Study Pulse breaks them down and explains each concept in simple English..." class="w-full rounded-xl p-3.5 text-sm leading-relaxed resize-y">' + escapeHtml(state.notesInput) + '</textarea>' +
                 '<div class="flex items-center justify-between gap-2 mt-1.5 text-xs text-[var(--muted-foreground)]">' +
                   '<span id="notes-word-count" class="tabular-nums">' + words + ' words</span>' +
-                  '<span>Explains concepts + matches derivations</span>' +
+                  '<span>Explains concepts · Detects formulas (7d Free / Pro)</span>' +
                 '</div>' +
               '</div>' +
 
@@ -5352,11 +6251,11 @@
         var faqs = [
           {
             q: 'Which subjects and derivations are included?',
-            a: 'Study Pulse covers ' + FORMULA_VAULT.length + ' core formulas and step-by-step derivations across Physics, Mathematics, Chemistry, Biology, and Computer Science — plus you can paste notes from any subject to generate explained study guides, flashcards, and quizzes.'
+            a: 'Paid Pro and the 7-day free trial unlock all ' + FORMULA_VAULT.length + ' core formulas and step-by-step derivations across Physics, Mathematics, Chemistry, Biology, and Computer Science, 16 live solvers, and automatic formula extraction from pasted notes. Free visitors can paste notes for plain-English explanations, flashcards, and starter quizzes.'
           },
           {
             q: 'How does the 7-day free trial work?',
-            a: 'You get 7 full days of unlimited Pro access for ' + formatZero() + ' today — unlimited study kits, full practice quizzes, 60-second Timed Exam Mode, printable formula & derivation sheets, and an ad-free workspace. Cancel anytime in one click before day 7 and you will not be charged.'
+            a: 'You get 7 full days of unlimited Pro access for ' + formatZero() + ' today — all ' + FORMULA_VAULT.length + ' formulas & step-by-step derivations, note formula detection, 16 live solvers, unlimited study kits, full quizzes, 60s Timed Exam Mode, printable sheets, and ad-free study. Cancel anytime in one click before day 7 and you will not be charged.'
           },
           {
             q: 'Do I need to download an app?',
@@ -5364,7 +6263,7 @@
           },
           {
             q: 'Can I turn any formula derivation into flashcards?',
-            a: 'Yes. Open any formula and click Quiz Me — Study Pulse automatically converts the formula, variables, derivation steps, and exam tip into flip cards and an instant practice quiz.'
+            a: 'Yes. On the 7-day free trial or any Pro plan, open any formula and click Quiz Me — or paste equations straight into your class notes — and Study Pulse builds flip cards, step-by-step derivations, and a practice quiz automatically.'
           }
         ].map(function (f) {
           return (
@@ -5386,13 +6285,13 @@
                   '<div class="lg:col-span-7 space-y-6">' +
                     '<p class="text-xs font-semibold uppercase tracking-[0.09em] text-[var(--muted-foreground)]">Formulas · Derivations · Study Kits</p>' +
                     '<h1 class="hero-heading text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]">' + escapeHtml(state.heroHeadline) + '</h1>' +
-                    '<p class="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-2xl">Search ' + FORMULA_VAULT.length + ' step-by-step derivations across Physics, Math, Chemistry, Biology &amp; CS, or paste any class notes for instant explained study guides and quizzes. Free for 1 full week.</p>' +
+                    '<p class="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-2xl">Paste any class notes for instant explained study guides, flashcards &amp; quizzes on Free — and unlock all ' + FORMULA_VAULT.length + ' step-by-step derivations, pasted-note formula detection &amp; 16 live solvers with your 7-day free trial or Pro plan.</p>' +
                     '<div class="flex flex-wrap items-center gap-3 pt-1">' +
                       '<button type="button" data-action="open-upgrade" data-reason="Full Pro unlocked free for 7 days — cancel anytime" class="btn-press inline-flex items-center justify-center px-6 py-3 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-semibold hover:opacity-90 shadow-card">Start 7-Day Free Trial</button>' +
                       '<button type="button" data-action="explore-vault" class="btn-press inline-flex items-center justify-center px-6 py-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-sm font-semibold hover:border-[var(--primary)]">Explore Formula Vault</button>' +
                     '</div>' +
                     '<div class="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4 border-t border-[var(--border)] max-w-xl text-xs sm:text-sm">' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + FORMULA_VAULT.length + ' derivations</span> <span class="text-[var(--muted-foreground)]">5 subjects</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + FORMULA_VAULT.length + ' derivations</span> <span class="text-[var(--muted-foreground)]">7d free &amp; Pro</span></div>' +
                       '<div><span class="font-bold text-[var(--foreground)] tabular-nums">16 solvers</span> <span class="text-[var(--muted-foreground)]">live math</span></div>' +
                       '<div><span class="font-bold text-[var(--success)] tabular-nums">' + formatZero() + ' today</span> <span class="text-[var(--muted-foreground)]">free for 1 week</span></div>' +
                     '</div>' +
@@ -5421,8 +6320,8 @@
             '<section id="workspace" class="scroll-mt-20 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-14 space-y-6">' +
               '<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">' +
                 '<div>' +
-                  '<h2 class="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">Formula vault &amp; study kit generator</h2>' +
-                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Open any derivation with live solvers or switch to paste custom class notes.</p>' +
+                  '<h2 class="text-2xl sm:text-3xl font-bold tracking-[-0.025em]">Study kit generator &amp; formula vault</h2>' +
+                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Paste class notes (including formulas!) for instant study kits — formulas, derivations &amp; live solvers unlock on 7-day free trial and Pro.</p>' +
                 '</div>' +
                 '<div id="ws-mode-tabs-root" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-card self-start md:self-auto" role="tablist" aria-label="Workspace tools">' +
                   renderWorkspaceModeTabsHtml() +
@@ -5465,7 +6364,7 @@
 
       /* ---------------- Formula & Derivation Detail Modal ---------------- */
       function renderSolverOutputHtml(item) {
-        if (!item || !item.solver) return '';
+        if (!hasProAccess() || !item || !item.solver) return '';
         var parsedVals = {};
         for (var i = 0; i < item.solver.inputs.length; i += 1) {
           var inp = item.solver.inputs[i];
@@ -5489,7 +6388,7 @@
       }
 
       function renderFormulaModal() {
-        if (!state.activeFormulaId) return '';
+        if (!state.activeFormulaId || !hasProAccess()) return '';
         var item = getFormulaById(state.activeFormulaId);
         if (!item) return '';
         var proUnlocked = hasProAccess();
@@ -5920,7 +6819,7 @@
               '<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tint-success">7-Day Free Trial Active</div>' +
               '<div>' +
                 '<h3 class="text-xl font-bold tracking-[-0.02em]">Full Pro unlocked — ' + formatZero() + ' charged today</h3>' +
-                '<p class="text-sm text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Confirmation <strong class="text-[var(--foreground)] font-mono">' + escapeHtml(rc.id) + '</strong> is ready. Ads are removed, daily limits are lifted, and printable exports plus 60-second Timed Exam Mode are now unlocked.</p>' +
+                '<p class="text-sm text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Confirmation <strong class="text-[var(--foreground)] font-mono">' + escapeHtml(rc.id) + '</strong> is ready. All ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations, note formula detection, 16 live solvers, unlimited study kits, printable exports, and 60s Timed Exam Mode are now unlocked — ad-free.</p>' +
               '</div>' +
               '<div class="flex pt-2">' +
                 '<button type="button" data-action="close-upgrade" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start Studying</button>' +
@@ -5957,7 +6856,7 @@
                   '</div>' +
                   '<div class="text-xs leading-snug">' +
                     '<div class="font-bold text-[var(--foreground)]">Today — Full Pro unlocked (' + formatZero() + ')</div>' +
-                    '<div class="text-[var(--muted-foreground)] mt-0.5">Unlimited study kits, timed quizzes, exports &amp; ad-free mode.</div>' +
+                    '<div class="text-[var(--muted-foreground)] mt-0.5">All ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations, note formula detection, 16 live solvers, unlimited kits &amp; ad-free mode.</div>' +
                   '</div>' +
                 '</div>' +
                 '<div class="flex items-start gap-3">' +
@@ -6144,13 +7043,20 @@
 
       function renderTierChange() {
         renderHeaderSlot();
+        renderFormulaModalSlot();
         if (state.mode === 'app') {
-          var runs = document.getElementById('runs-bar-root');
-          if (runs) runs.innerHTML = renderRunsBarHtml();
-          var bodyEl = document.getElementById('output-body-root');
-          if (bodyEl) bodyEl.innerHTML = renderOutputContent(false);
-          var ad = document.getElementById('ad-slot-root');
-          if (ad) ad.innerHTML = renderAdBannerHtml();
+          var wt = document.getElementById('ws-mode-tabs-root');
+          if (wt) wt.innerHTML = renderWorkspaceModeTabsHtml();
+          if (state.workspaceMode === 'vault') {
+            var wb = document.getElementById('ws-body-root');
+            if (wb) wb.innerHTML = renderVaultSectionHtml();
+          } else {
+            var runs = document.getElementById('runs-bar-root');
+            if (runs) runs.innerHTML = renderRunsBarHtml();
+            renderOutputSlot(false);
+            var ad = document.getElementById('ad-slot-root');
+            if (ad) ad.innerHTML = renderAdBannerHtml();
+          }
           var pg = document.getElementById('pricing-grid-root');
           if (pg) pg.innerHTML = renderPricingGridHtml();
         } else {
@@ -6202,23 +7108,57 @@
         if (wrap) wrap.innerHTML = renderGrowthChartSvg(m.proMoUsd, m.adMoUsd);
       }
 
+      function isFormulaRelationship(r) {
+        if (!r) return false;
+        if (r.isFormula) return true;
+        return r.label === 'Core Rule' || r.label === 'Matched Formula' || r.label === 'Formula Rule' || r.label === 'Formula Scaling' || r.label === 'Formula Link';
+      }
+
       function buildPlainSheetText() {
         var k = state.kit;
-        var out = k.title + ' (' + (k.detectedSubject || 'General Study') + ')\n================================\n\n';
+        var proUnlocked = hasProAccess();
+        var matchedVault = (k.matchedFormulaIds || []).map(getFormulaById).filter(Boolean);
+        var extracted = Array.isArray(k.extractedFormulas) ? k.extractedFormulas : [];
+        var totalF = matchedVault.length + extracted.length;
+
+        var displayTitle = (!proUnlocked && hasFormulaSignal(k.title))
+          ? ((k.detectedSubject || 'General Study') + ' Study Kit')
+          : k.title;
+        var out = displayTitle + ' (' + (k.detectedSubject || 'General Study') + ')\n================================\n\n';
         out += 'BIG PICTURE\n' + (k.bigPicture || '') + '\n\n';
         out += 'CONCEPT EXPLANATIONS\n';
         (k.explainedConcepts || []).forEach(function (c, i) {
           out += (i + 1) + '. ' + c.title + ' [' + (c.kindBadge || 'Concept Explained') + ']\n';
-          if (c.formula) out += '   Formula: ' + c.formula + '\n';
-          out += '   In simple words: ' + c.simpleMeaning + '\n';
-          out += '   How it works: ' + c.howItWorks + '\n';
-          if (c.analogy) out += '   Example / intuition: ' + c.analogy + '\n';
-          if (c.examTip) out += '   Exam tip: ' + c.examTip + '\n';
+          if (proUnlocked && c.formula) out += '   Formula: ' + c.formula + '\n';
+          else if (!proUnlocked && (c.formula || c.formulaId)) out += '   Formula & Derivation: Locked (7-Day Free Trial / Pro)\n';
+          out += '   In simple words: ' + (proUnlocked ? c.simpleMeaning : (c.freeMeaning || c.simpleMeaning)) + '\n';
+          out += '   How it works: ' + (proUnlocked ? c.howItWorks : (c.freeHow || c.howItWorks)) + '\n';
+          if (proUnlocked && c.analogy) out += '   Example / intuition: ' + c.analogy + '\n';
+          var tipOut = proUnlocked ? c.examTip : (c.freeTip || c.examTip);
+          if (tipOut) out += '   Exam tip: ' + tipOut + '\n';
           out += '\n';
         });
-        if (Array.isArray(k.relationships) && k.relationships.length > 0) {
+
+        if (proUnlocked && totalF > 0) {
+          out += 'FORMULAS & DERIVATIONS\n';
+          matchedVault.forEach(function (item) {
+            out += '• ' + item.title + ' (' + item.subject + '): ' + item.formula + '\n';
+            item.derivation.forEach(function (st, idx) { out += '  ' + (idx + 1) + '. ' + st + '\n'; });
+            out += '\n';
+          });
+          extracted.forEach(function (ef) {
+            out += '• ' + ef.title + ' (' + (ef.source || 'From Your Notes') + '): ' + ef.formula + '\n';
+            (ef.derivationSteps || []).forEach(function (st, idx) { out += '  ' + (idx + 1) + '. ' + st + '\n'; });
+            out += '\n';
+          });
+        } else if (!proUnlocked && totalF > 0) {
+          out += 'FORMULAS & DERIVATIONS\n' + totalF + ' formula(s) & derivation(s) detected. Unlock with the 7-Day Free Trial or Pro plan.\n\n';
+        }
+
+        var relList = (k.relationships || []).filter(function (r) { return proUnlocked || !isFormulaRelationship(r); });
+        if (relList.length > 0) {
           out += 'KEY RELATIONSHIPS & SCALING\n';
-          k.relationships.forEach(function (r) {
+          relList.forEach(function (r) {
             out += '- ' + r.label + ': ' + r.detail + '\n';
           });
           out += '\n';
@@ -6234,6 +7174,8 @@
 
       function buildPrintableHtml() {
         var k = state.kit;
+        var matchedVault = (k.matchedFormulaIds || []).map(getFormulaById).filter(Boolean);
+        var extracted = Array.isArray(k.extractedFormulas) ? k.extractedFormulas : [];
         var conceptsHtml = (k.explainedConcepts || []).map(function (c) {
           return (
             '<div style="margin-bottom:14px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:10px;">' +
@@ -6246,6 +7188,28 @@
             '</div>'
           );
         }).join('');
+        var formulasHtml = '';
+        if (matchedVault.length > 0 || extracted.length > 0) {
+          formulasHtml += '<h3>Formulas &amp; Derivations</h3>';
+          matchedVault.forEach(function (item) {
+            var steps = item.derivation.map(function (st) { return '<li>' + escapeHtml(st) + '</li>'; }).join('');
+            formulasHtml +=
+              '<div style="margin-bottom:14px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:10px;">' +
+                '<div style="font-weight:700;font-size:15px;">' + escapeHtml(item.title) + ' <span style="font-weight:400;font-size:12px;color:#52525b;">(' + escapeHtml(item.subject) + ')</span></div>' +
+                '<div style="font-family:monospace;font-size:13px;margin:6px 0;padding:6px 8px;background:#f4f4f5;border-radius:6px;">' + escapeHtml(item.formula) + '</div>' +
+                '<ol style="margin:6px 0;padding-left:20px;">' + steps + '</ol>' +
+              '</div>';
+          });
+          extracted.forEach(function (ef) {
+            var eSteps = (ef.derivationSteps || []).map(function (st) { return '<li>' + escapeHtml(st) + '</li>'; }).join('');
+            formulasHtml +=
+              '<div style="margin-bottom:14px;padding:12px 14px;border:1px solid #d4d4d8;border-radius:10px;">' +
+                '<div style="font-weight:700;font-size:15px;">' + escapeHtml(ef.title) + ' <span style="font-weight:400;font-size:12px;color:#52525b;">(' + escapeHtml(ef.source || 'From Your Notes') + ')</span></div>' +
+                '<div style="font-family:monospace;font-size:13px;margin:6px 0;padding:6px 8px;background:#f4f4f5;border-radius:6px;">' + escapeHtml(ef.formula) + '</div>' +
+                '<ol style="margin:6px 0;padding-left:20px;">' + eSteps + '</ol>' +
+              '</div>';
+          });
+        }
         var relHtml = (k.relationships || []).map(function (r) {
           return '<li><strong>' + escapeHtml(r.label) + ':</strong> ' + escapeHtml(r.detail) + '</li>';
         }).join('');
@@ -6259,6 +7223,7 @@
           '<h2 style="font-size:28px;margin:0 0 12px;">' + escapeHtml(k.title) + '</h2>' +
           '<div style="padding:12px 14px;border:1px solid #d4d4d8;border-radius:10px;background:#f4f4f5;margin-bottom:20px;"><strong>Big Picture:</strong> ' + escapeHtml(k.bigPicture || '') + '</div>' +
           '<h3>Concept Explanations</h3>' + conceptsHtml +
+          formulasHtml +
           (relHtml ? '<h3>Key Relationships &amp; Scaling</h3><ul>' + relHtml + '</ul>' : '') +
           (recallHtml ? '<h3>Quick Self-Check</h3><ul>' + recallHtml + '</ul>' : '') +
           '</body></html>'
@@ -6422,6 +7387,10 @@
           state.activeFormulaId = null;
           renderFormulaModalSlot();
         } else if (action === 'copy-formula') {
+          if (!hasProAccess()) {
+            openUpgradeModal('Formulas & derivations are included with Paid Pro and your 7-Day Free Trial.');
+            return;
+          }
           var cf = getFormulaById(el.getAttribute('data-id'));
           if (cf) copyTextSafe(buildFormulaPlainText(cf), 'Copied formula & derivation');
         } else if (action === 'export-formula') {
@@ -6433,6 +7402,10 @@
           }
           downloadHtmlSafe(ef.id + '-derivation.html', buildFormulaPrintableHtml(ef), 'Downloaded printable derivation sheet');
         } else if (action === 'formula-to-kit') {
+          if (!hasProAccess()) {
+            openUpgradeModal('Turning formulas & derivations into flashcards is included with Paid Pro and your 7-Day Free Trial.');
+            return;
+          }
           var kf = getFormulaById(el.getAttribute('data-id'));
           if (!kf) return;
           clearExamTimer();
@@ -6530,8 +7503,9 @@
           if (errClear) errClear.innerHTML = '';
         } else if (action === 'generate-kit') {
           var raw = (state.notesInput || '').trim();
-          if (raw.length < 20) {
-            state.inputError = 'Paste at least 1–2 sentences (20+ characters) so Study Pulse can explain the concepts and build your quiz.';
+          var hasFormula = hasFormulaSignal(raw) || matchVaultDerivations(raw).length > 0;
+          if (!hasFormula && raw.length < 12) {
+            state.inputError = 'Paste a formula (e.g. F = ma, PV = nRT) or at least 1–2 sentences so Study Pulse can explain the concepts and build your quiz.';
             var errEl = document.getElementById('input-error-root');
             if (errEl) {
               errEl.innerHTML = '<div class="text-xs text-[var(--error)] font-medium">' + escapeHtml(state.inputError) + '</div>';
@@ -6549,13 +7523,16 @@
           state.kit = parseNotesToStudyKit(raw);
           state.cardIndex = 0;
           state.cardFlipped = false;
-          state.masteredIds = {};
-          state.quizAnswers = {};
+          state.masteredIds = createSafeMap();
+          state.quizAnswers = createSafeMap();
           if (!hasProAccess()) state.runsUsedToday += 1;
           flushPersist();
           renderWorkspaceAfterKitChange();
+          var totalF = (state.kit.matchedFormulaIds || []).length + (state.kit.extractedFormulas || []).length;
           if (state.kit.truncated) {
             showToast('Explained first 25,000 characters', 'warning');
+          } else if (totalF > 0) {
+            showToast('Found ' + totalF + ' formula' + (totalF === 1 ? '' : 's') + ' · ' + state.kit.explainedConcepts.length + ' concepts & ' + state.kit.quiz.length + ' quiz Qs');
           } else {
             showToast('Explained ' + state.kit.explainedConcepts.length + ' concepts · ' + state.kit.flashcards.length + ' cards & ' + state.kit.quiz.length + ' quiz Qs');
           }
@@ -6566,7 +7543,7 @@
             ? (window.location.origin + window.location.pathname)
             : 'https://senthilpandian30-cpu.github.io/study-pulse/';
           var shareTitle = getDisplayBrand() + ' · Powered by Sany Ltd';
-          var shareText = 'Free 42+ formulas, step-by-step derivations, explained study guides, flashcards & quizzes.';
+          var shareText = 'Paste notes for instant explained study guides, flashcards & quizzes — plus 42+ formulas, derivations & 16 live solvers free for 7 days.';
           try {
             if (navigator && typeof navigator.share === 'function') {
               navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch(function () {});
@@ -6680,6 +7657,9 @@
           if (!isOwnerAuthorized()) return;
           var nextTier = el.getAttribute('data-tier');
           state.tier = (nextTier === 'trial' || nextTier === 'pro') ? nextTier : 'free';
+          if (state.tier === 'free') {
+            state.activeFormulaId = null;
+          }
           flushPersist();
           renderTierChange();
           showToast('Preview tier: ' + (state.tier === 'trial' ? '7-Day Trial' : state.tier === 'pro' ? 'Paid Pro' : 'Free'));
@@ -6796,6 +7776,7 @@
         }
         var action = el.getAttribute ? el.getAttribute('data-action') : null;
         if (action === 'solver-input') {
+          if (!hasProAccess()) return;
           var sKey = el.getAttribute('data-key');
           var curItem = getFormulaById(state.activeFormulaId);
           if (!curItem || !curItem.solver || !Array.isArray(curItem.solver.inputs) || !isSafeKey(sKey)) return;
