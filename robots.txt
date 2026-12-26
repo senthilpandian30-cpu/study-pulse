@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://senthilpandian30-cpu.github.io/study-pulse/sitemap.xml
