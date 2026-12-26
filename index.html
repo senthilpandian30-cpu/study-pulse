@@ -2815,29 +2815,38 @@
 
       var SOLVER_COUNT = FORMULA_VAULT.filter(function (f) { return Boolean(f.solver); }).length;
 
+      function getAllFormulas() {
+        var custom = (typeof state !== 'undefined' && state && Array.isArray(state.customFormulas)) ? state.customFormulas : [];
+        if (custom.length === 0) return FORMULA_VAULT;
+        return FORMULA_VAULT.concat(custom);
+      }
+
       function countBySubject(subj) {
-        if (subj === 'All') return FORMULA_VAULT.length;
+        var all = getAllFormulas();
+        if (subj === 'All') return all.length;
         var c = 0;
-        for (var i = 0; i < FORMULA_VAULT.length; i += 1) {
-          if (FORMULA_VAULT[i].subject === subj) c += 1;
+        for (var i = 0; i < all.length; i += 1) {
+          if (all[i].subject === subj) c += 1;
         }
         return c;
       }
 
       function getFormulaById(id) {
-        for (var i = 0; i < FORMULA_VAULT.length; i += 1) {
-          if (FORMULA_VAULT[i].id === id) return FORMULA_VAULT[i];
+        var all = getAllFormulas();
+        for (var i = 0; i < all.length; i += 1) {
+          if (all[i].id === id) return all[i];
         }
         return null;
       }
 
       function searchVault(query, subject) {
+        var all = getAllFormulas();
         var q = String(query || '').trim().toLowerCase();
         var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
         var matches = [];
 
-        for (var i = 0; i < FORMULA_VAULT.length; i += 1) {
-          var item = FORMULA_VAULT[i];
+        for (var i = 0; i < all.length; i += 1) {
+          var item = all[i];
           if (subject && subject !== 'All' && item.subject !== subject) continue;
           if (!q) {
             matches.push({ item: item, score: 1 });
@@ -3426,8 +3435,9 @@
         var snippets = extractEquationSnippets(rawStr);
         var scored = [];
 
-        for (var i = 0; i < FORMULA_VAULT.length; i += 1) {
-          var item = FORMULA_VAULT[i];
+        var allMatchFormulas = getAllFormulas();
+        for (var i = 0; i < allMatchFormulas.length; i += 1) {
+          var item = allMatchFormulas[i];
           if (!item._kwMeta) {
             item._kwMeta = item.keywords.map(function (rawKw) {
               var kw = rawKw.toLowerCase();
@@ -5378,20 +5388,60 @@
         return Object.freeze({ subjects: WORLD_CURRICULUM.length, chapters: ch, lessons: ls });
       })();
 
+      function getCurriculumWithCustom() {
+        var custom = (typeof state !== 'undefined' && state && Array.isArray(state.customLessons)) ? state.customLessons : [];
+        if (custom.length === 0) return WORLD_CURRICULUM;
+        var byKey = createSafeMap();
+        for (var k = 0; k < custom.length; k += 1) {
+          var cl = custom[k];
+          if (!cl || !cl.subjectId || !cl.chapterId) continue;
+          var key = cl.subjectId + '::' + cl.chapterId;
+          if (!byKey[key]) byKey[key] = [];
+          byKey[key].push([cl.title, cl.summary, cl.example, cl.tip]);
+        }
+        return WORLD_CURRICULUM.map(function (sub) {
+          var changed = false;
+          var nextChapters = sub.chapters.map(function (ch) {
+            var extras = byKey[sub.id + '::' + ch.id];
+            if (!extras || extras.length === 0) return ch;
+            changed = true;
+            return { id: ch.id, title: ch.title, lessons: ch.lessons.concat(extras) };
+          });
+          if (!changed) return sub;
+          return { id: sub.id, name: sub.name, icon: sub.icon, summary: sub.summary, chapters: nextChapters };
+        });
+      }
+
+      function getCurriculumStats() {
+        var list = getCurriculumWithCustom();
+        if (list === WORLD_CURRICULUM) return CURRICULUM_STATS;
+        var ch = 0;
+        var ls = 0;
+        for (var i = 0; i < list.length; i += 1) {
+          ch += list[i].chapters.length;
+          for (var j = 0; j < list[i].chapters.length; j += 1) {
+            ls += list[i].chapters[j].lessons.length;
+          }
+        }
+        return { subjects: list.length, chapters: ch, lessons: ls };
+      }
+
       function findCurriculumSubject(subjId) {
-        for (var i = 0; i < WORLD_CURRICULUM.length; i += 1) {
-          if (WORLD_CURRICULUM[i].id === subjId) return WORLD_CURRICULUM[i];
+        var list = getCurriculumWithCustom();
+        for (var i = 0; i < list.length; i += 1) {
+          if (list[i].id === subjId) return list[i];
         }
         return null;
       }
 
       function searchCurriculum(query, subjId) {
+        var list = getCurriculumWithCustom();
         var q = String(query || '').trim().toLowerCase();
         var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
         var out = [];
 
-        for (var s = 0; s < WORLD_CURRICULUM.length; s += 1) {
-          var sub = WORLD_CURRICULUM[s];
+        for (var s = 0; s < list.length; s += 1) {
+          var sub = list[s];
           if (subjId && subjId !== 'All' && sub.id !== subjId) continue;
           if (!q) {
             out.push({ subject: sub, chapters: sub.chapters });
@@ -6696,29 +6746,382 @@
         return clean;
       }
 
-      function sanitizeSalesList(rawSales, fallbackSales) {
-        if (!Array.isArray(rawSales)) return fallbackSales;
+      var LEGACY_DUMMY_SALE_IDS = { 'TRL-912': true, 'PRO-904': true, 'PRO-903': true };
+      var LEGACY_DUMMY_EMAILS = { 'meera.v@example.com': true, 'ananya.s@example.com': true, 'ryan.k@example.com': true };
+
+      function getTodayKey(dateObj) {
+        var d = dateObj || new Date();
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1);
+        var day = String(d.getDate());
+        return y + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+      }
+
+      function formatShortDateTime(iso) {
+        try {
+          var d = new Date(iso);
+          if (isNaN(d.getTime())) return 'Recorded';
+          return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' +
+            d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        } catch (_) {
+          return 'Recorded';
+        }
+      }
+
+      function isValidHttpsUrl(str) {
+        var s = String(str || '').trim();
+        if (!s) return false;
+        return /^https:\/\/[^\s"'<>]{4,300}$/i.test(s);
+      }
+
+      function createEmptyTelemetry() {
+        return {
+          pageVisits: 0,
+          kitsBuilt: 0,
+          lessonsOpened: 0,
+          formulasViewed: 0,
+          quizzesAnswered: 0,
+          exportsDownloaded: 0,
+          upgradeModalOpens: 0,
+          shareClicks: 0,
+          promoRedemptions: 0,
+          subjectHits: createSafeMap(),
+          langHits: createSafeMap(),
+          dailyLog: createSafeMap()
+        };
+      }
+
+      function sanitizeCountMap(rawMap, maxEntries) {
+        var clean = createSafeMap();
+        if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return clean;
+        var keys = Object.keys(rawMap);
+        var cap = maxEntries || 40;
+        for (var i = 0; i < keys.length && i < cap; i += 1) {
+          var k = keys[i];
+          if (!isSafeKey(k)) continue;
+          var n = Math.floor(Number(rawMap[k]) || 0);
+          if (n > 0) clean[k] = Math.min(10000000, n);
+        }
+        return clean;
+      }
+
+      function sanitizeTelemetry(raw) {
+        var base = createEmptyTelemetry();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+        var numFields = ['pageVisits', 'kitsBuilt', 'lessonsOpened', 'formulasViewed', 'quizzesAnswered', 'exportsDownloaded', 'upgradeModalOpens', 'shareClicks', 'promoRedemptions'];
+        for (var i = 0; i < numFields.length; i += 1) {
+          var f = numFields[i];
+          base[f] = Math.min(10000000, Math.max(0, Math.floor(Number(raw[f]) || 0)));
+        }
+        base.subjectHits = sanitizeCountMap(raw.subjectHits, 40);
+        base.langHits = sanitizeCountMap(raw.langHits, 40);
+        if (raw.dailyLog && typeof raw.dailyLog === 'object' && !Array.isArray(raw.dailyLog)) {
+          var dKeys = Object.keys(raw.dailyLog).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }).sort().slice(-14);
+          for (var di = 0; di < dKeys.length; di += 1) {
+            var dk = dKeys[di];
+            var entry = raw.dailyLog[dk];
+            if (!entry || typeof entry !== 'object') continue;
+            base.dailyLog[dk] = {
+              visits: Math.min(1000000, Math.max(0, Math.floor(Number(entry.visits) || 0))),
+              kits: Math.min(1000000, Math.max(0, Math.floor(Number(entry.kits) || 0))),
+              trials: Math.min(1000000, Math.max(0, Math.floor(Number(entry.trials) || 0))),
+              revenueUsd: Math.min(10000000, Math.max(0, Number(entry.revenueUsd) || 0))
+            };
+          }
+        }
+        return base;
+      }
+
+      function sanitizeSalesList(rawSales) {
+        if (!Array.isArray(rawSales)) return [];
         var out = [];
         for (var i = 0; i < rawSales.length && out.length < MAX_SALES_LOG; i += 1) {
           var row = rawSales[i];
           if (!row || typeof row !== 'object') continue;
+          var rid = sanitizeText(row.id, 24);
           var email = sanitizeText(row.email, 120);
+          // Automatically drop legacy hardcoded demo rows from older saved storage
+          if (Object.prototype.hasOwnProperty.call(LEGACY_DUMMY_SALE_IDS, rid) &&
+              Object.prototype.hasOwnProperty.call(LEGACY_DUMMY_EMAILS, email.toLowerCase())) {
+            continue;
+          }
           var method = ALLOWED_METHODS.indexOf(row.method) >= 0 ? row.method : 'Card';
           var type = row.type === 'Paid Pro' ? 'Paid Pro' : '7-Day Trial';
+          var status = (row.status === 'converted' || row.status === 'canceled' || row.status === 'active')
+            ? row.status
+            : (type === 'Paid Pro' ? 'converted' : 'active');
           var usd = Math.min(9999, Math.max(0, Number(row.usdValue) || 0));
           var afterUsd = Math.min(9999, Math.max(0, Number(row.afterTrialUsd) || 0));
+          var createdAtIso = (typeof row.createdAtIso === 'string' && !isNaN(new Date(row.createdAtIso).getTime()))
+            ? row.createdAtIso
+            : new Date().toISOString();
+          var trialEndsIso = (typeof row.trialEndsIso === 'string' && !isNaN(new Date(row.trialEndsIso).getTime()))
+            ? row.trialEndsIso
+            : new Date(new Date(createdAtIso).getTime() + 7 * 86400000).toISOString();
           out.push({
-            id: sanitizeText(row.id, 24) || ('LOG-' + (100 + i)),
+            id: rid || ('TRL-' + String(out.length + 1).padStart(3, '0')),
             type: type,
+            status: status,
+            planId: sanitizeText(row.planId, 20) || 'monthly',
             planName: sanitizeText(row.planName, 40) || 'Pro Monthly',
-            email: email || 'hidden@example.com',
+            email: email || 'unknown@example.com',
             method: method,
             usdValue: usd,
             afterTrialUsd: afterUsd,
-            createdAt: sanitizeText(row.createdAt, 48) || 'Recorded'
+            promoCode: sanitizeText(row.promoCode, 24).toUpperCase(),
+            discountPct: Math.min(90, Math.max(0, Math.floor(Number(row.discountPct) || 0))),
+            createdAtIso: createdAtIso,
+            trialEndsIso: trialEndsIso,
+            createdAt: sanitizeText(row.createdAt, 48) || formatShortDateTime(createdAtIso)
           });
         }
         return out;
+      }
+
+      function sanitizePromoList(rawPromos) {
+        if (!Array.isArray(rawPromos)) {
+          return [{ code: 'PASS20', discountPct: 20, active: true, uses: 0, maxUses: 0 }];
+        }
+        var seen = createSafeMap();
+        var out = [];
+        for (var i = 0; i < rawPromos.length && out.length < 30; i += 1) {
+          var p = rawPromos[i];
+          if (!p || typeof p !== 'object') continue;
+          var code = sanitizeText(p.code, 20).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          if (code.length < 3 || seen[code]) continue;
+          seen[code] = true;
+          out.push({
+            code: code,
+            discountPct: Math.min(90, Math.max(5, Math.floor(Number(p.discountPct) || 10))),
+            active: p.active !== false,
+            uses: Math.min(1000000, Math.max(0, Math.floor(Number(p.uses) || 0))),
+            maxUses: Math.min(1000000, Math.max(0, Math.floor(Number(p.maxUses) || 0)))
+          });
+        }
+        return out;
+      }
+
+      function sanitizeCustomFormulas(rawList) {
+        if (!Array.isArray(rawList)) return [];
+        var validSubjs = SUBJECTS.slice(1);
+        var out = [];
+        for (var i = 0; i < rawList.length && out.length < 50; i += 1) {
+          var f = rawList[i];
+          if (!f || typeof f !== 'object') continue;
+          var id = sanitizeText(f.id, 48);
+          var title = sanitizeText(f.title, 80);
+          var formula = sanitizeText(f.formula, 160);
+          if (!id || !isSafeKey(id) || !title || !formula) continue;
+          var subj = validSubjs.indexOf(f.subject) >= 0 ? f.subject : 'Physics';
+          var vars = Array.isArray(f.variables) ? f.variables.slice(0, 12).map(function (v) {
+            return { sym: sanitizeText(v && v.sym, 24), desc: sanitizeText(v && v.desc, 120) };
+          }).filter(function (v) { return v.sym && v.desc; }) : [];
+          var deriv = Array.isArray(f.derivation) ? f.derivation.slice(0, 12).map(function (st) {
+            return sanitizeText(st, 240);
+          }).filter(Boolean) : [];
+          if (deriv.length === 0) deriv = ['Core relation: ' + formula];
+          var kws = Array.isArray(f.keywords) ? f.keywords.slice(0, 12).map(function (kw) {
+            return sanitizeText(kw, 40).toLowerCase();
+          }).filter(Boolean) : [title.toLowerCase()];
+          out.push({
+            id: id,
+            subject: subj,
+            title: title,
+            formula: formula,
+            keywords: kws,
+            variables: vars.length ? vars : [{ sym: 'Formula', desc: formula }],
+            derivation: deriv,
+            example: sanitizeText(f.example, 240) || ('Apply ' + formula + ' using matching SI units.'),
+            examTrap: sanitizeText(f.examTrap, 240) || 'Double-check units and variable signs before calculating.',
+            isCustom: true
+          });
+        }
+        return out;
+      }
+
+      function sanitizeCustomLessons(rawList) {
+        if (!Array.isArray(rawList)) return [];
+        var out = [];
+        for (var i = 0; i < rawList.length && out.length < 100; i += 1) {
+          var l = rawList[i];
+          if (!l || typeof l !== 'object') continue;
+          var id = sanitizeText(l.id, 48);
+          var subjectId = sanitizeText(l.subjectId, 32);
+          var chapterId = sanitizeText(l.chapterId, 32);
+          var title = sanitizeText(l.title, 90);
+          var summary = sanitizeText(l.summary, 280);
+          if (!id || !isSafeKey(id) || !subjectId || !chapterId || !title || !summary) continue;
+          out.push({
+            id: id,
+            subjectId: subjectId,
+            chapterId: chapterId,
+            title: title,
+            summary: summary,
+            example: sanitizeText(l.example, 240) || 'Connect this core idea to one worked real-world scenario.',
+            tip: sanitizeText(l.tip, 240) || 'Summarize the concept in one crisp sentence from memory.'
+          });
+        }
+        return out;
+      }
+
+      function sanitizeAuditLog(rawList) {
+        if (!Array.isArray(rawList)) return [];
+        var out = [];
+        for (var i = 0; i < rawList.length && out.length < 80; i += 1) {
+          var row = rawList[i];
+          if (!row || typeof row !== 'object') continue;
+          var action = sanitizeText(row.action, 60);
+          if (!action) continue;
+          out.push({
+            id: sanitizeText(row.id, 24) || ('AUD-' + i),
+            at: (typeof row.at === 'string' && !isNaN(new Date(row.at).getTime())) ? row.at : new Date().toISOString(),
+            action: action,
+            detail: sanitizeText(row.detail, 180)
+          });
+        }
+        return out;
+      }
+
+      function recordTelemetry(eventType, meta) {
+        if (typeof state === 'undefined' || !state || !state.telemetry) return;
+        var tel = state.telemetry;
+        var today = getTodayKey();
+        if (!tel.dailyLog[today]) {
+          tel.dailyLog[today] = { visits: 0, kits: 0, trials: 0, revenueUsd: 0 };
+        }
+        var day = tel.dailyLog[today];
+        if (eventType === 'visit') {
+          tel.pageVisits += 1;
+          day.visits += 1;
+        } else if (eventType === 'kit') {
+          tel.kitsBuilt += 1;
+          day.kits += 1;
+        } else if (eventType === 'lesson') {
+          tel.lessonsOpened += 1;
+        } else if (eventType === 'formula') {
+          tel.formulasViewed += 1;
+        } else if (eventType === 'quiz') {
+          tel.quizzesAnswered += 1;
+        } else if (eventType === 'export') {
+          tel.exportsDownloaded += 1;
+        } else if (eventType === 'upgrade_open') {
+          tel.upgradeModalOpens += 1;
+        } else if (eventType === 'share') {
+          tel.shareClicks += 1;
+        } else if (eventType === 'promo') {
+          tel.promoRedemptions += 1;
+        } else if (eventType === 'trial') {
+          day.trials += 1;
+        } else if (eventType === 'revenue') {
+          day.revenueUsd = Math.round(((day.revenueUsd || 0) + (Number(meta && meta.usd) || 0)) * 100) / 100;
+        }
+        if (meta && meta.subject && isSafeKey(String(meta.subject).slice(0, 40))) {
+          var sKey = String(meta.subject).slice(0, 40);
+          tel.subjectHits[sKey] = (tel.subjectHits[sKey] || 0) + 1;
+        }
+        if (meta && meta.lang && isSafeKey(String(meta.lang).slice(0, 12))) {
+          var lKey = String(meta.lang).slice(0, 12);
+          tel.langHits[lKey] = (tel.langHits[lKey] || 0) + 1;
+        }
+        // Keep last 14 days
+        var dKeys = Object.keys(tel.dailyLog).sort();
+        while (dKeys.length > 14) {
+          delete tel.dailyLog[dKeys.shift()];
+        }
+        schedulePersist();
+      }
+
+      function recordAudit(action, detail) {
+        if (typeof state === 'undefined' || !state) return;
+        if (!Array.isArray(state.auditLog)) state.auditLog = [];
+        state.auditLog.unshift({
+          id: 'AUD-' + Date.now().toString(36).slice(-5).toUpperCase(),
+          at: new Date().toISOString(),
+          action: sanitizeText(action, 60),
+          detail: sanitizeText(detail || '', 180)
+        });
+        if (state.auditLog.length > 80) state.auditLog = state.auditLog.slice(0, 80);
+      }
+
+      function getSalesSummary() {
+        var rows = (state && Array.isArray(state.sales)) ? state.sales : [];
+        var activeTrials = 0;
+        var paidProCount = 0;
+        var canceledCount = 0;
+        var collectedUsd = 0;
+        var pendingTrialUsd = 0;
+        var maxSeq = 0;
+        for (var i = 0; i < rows.length; i += 1) {
+          var r = rows[i];
+          var m = /(\d+)$/.exec(String(r.id || ''));
+          if (m) {
+            var num = parseInt(m[1], 10);
+            if (num > maxSeq && num < 900000) maxSeq = num;
+          }
+          if (r.status === 'canceled') {
+            canceledCount += 1;
+          } else if (r.type === 'Paid Pro' || r.status === 'converted') {
+            paidProCount += 1;
+            collectedUsd += Number(r.usdValue) || 0;
+          } else {
+            activeTrials += 1;
+            pendingTrialUsd += Number(r.afterTrialUsd) || 0;
+          }
+        }
+        return {
+          activeTrials: activeTrials,
+          paidProCount: paidProCount,
+          canceledCount: canceledCount,
+          totalTrialsEver: rows.length,
+          collectedUsd: Math.round(collectedUsd * 100) / 100,
+          pendingTrialUsd: Math.round(pendingTrialUsd * 100) / 100,
+          nextTrialSeq: maxSeq + 1
+        };
+      }
+
+      function findActivePromo(codeStr) {
+        var code = sanitizeText(codeStr, 24).toUpperCase();
+        if (!code || !state || !Array.isArray(state.promoCodes)) return null;
+        for (var i = 0; i < state.promoCodes.length; i += 1) {
+          var p = state.promoCodes[i];
+          if (p.code === code && p.active === true && (p.maxUses === 0 || p.uses < p.maxUses)) {
+            return p;
+          }
+        }
+        return null;
+      }
+
+      function getPlanPriceUsd(plan) {
+        if (!plan) return 5;
+        if (typeof state !== 'undefined' && state && state.planPricesUsd &&
+            Object.prototype.hasOwnProperty.call(state.planPricesUsd, plan.id)) {
+          var ov = Number(state.planPricesUsd[plan.id]);
+          if (isFinite(ov) && ov >= 1 && ov <= 999) return Math.round(ov * 100) / 100;
+        }
+        return plan.usdValue;
+      }
+
+      function csvCellSafe(val) {
+        var s = String(val == null ? '' : val);
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+
+      function downloadTextSafe(filename, content, mimeType, toastMsg) {
+        try {
+          var blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          showToast(toastMsg || ('Downloaded ' + filename));
+        } catch (_) {
+          copyTextSafe(content, toastMsg || 'Copied export to clipboard');
+        }
       }
 
       function isOwnerAuthorized() {
@@ -6743,7 +7146,7 @@
           ownerFailCount: 0,
           ownerLockoutUntil: 0,
           workspaceMode: 'notes', // 'subjects' | 'vault' | 'notes'
-          ownerTab: 'calculator', // 'calculator' | 'controls' | 'sales'
+          ownerTab: 'overview', // 'overview' | 'sales' | 'controls' | 'content' | 'security'
           outputTab: 'sheet', // 'sheet' | 'derivations' | 'cards' | 'quiz'
           curriculumSubject: 'All',
           curriculumQuery: '',
@@ -6761,7 +7164,7 @@
           tier: 'free', // 'free' | 'trial' | 'pro'
           adsEnabled: true,
           freeDailyLimit: 3,
-          runsUsedToday: 1,
+          runsUsedToday: 0,
           activeSampleId: defaultSample.id,
           notesInput: defaultSample.notes,
           inputError: '',
@@ -6780,9 +7183,23 @@
           modalMethod: 'UPI',
           promoInput: '',
           promoApplied: false,
+          appliedPromoCode: '',
+          appliedPromoPct: 0,
           promoError: '',
           upgradeReceipt: null,
           confirmReset: false,
+          confirmClearMetrics: false,
+          salesFilter: 'all',
+          salesQuery: '',
+          planPricesUsd: { monthly: 5, exam: 9, yearly: 29 },
+          paymentLinks: { monthly: '', exam: '', yearly: '' },
+          promoCodes: [{ code: 'PASS20', discountPct: 20, active: true, uses: 0, maxUses: 0 }],
+          announcementEnabled: false,
+          announcementText: '',
+          customFormulas: [],
+          customLessons: [],
+          auditLog: [],
+          telemetry: createEmptyTelemetry(),
           calc: {
             visitors: 10000,
             trialPct: 8,
@@ -6790,38 +7207,7 @@
             avgPriceUsd: 5,
             adRpmUsd: 3
           },
-          sales: [
-            {
-              id: 'TRL-912',
-              type: '7-Day Trial',
-              planName: 'Pro Monthly',
-              email: 'meera.v@example.com',
-              method: 'UPI',
-              usdValue: 0,
-              afterTrialUsd: 5,
-              createdAt: 'Active trial · 1h ago'
-            },
-            {
-              id: 'PRO-904',
-              type: 'Paid Pro',
-              planName: 'Exam Season Pass',
-              email: 'ananya.s@example.com',
-              method: 'UPI',
-              usdValue: 9,
-              afterTrialUsd: 9,
-              createdAt: 'Converted Day 7 · Yesterday'
-            },
-            {
-              id: 'PRO-903',
-              type: 'Paid Pro',
-              planName: 'Pro Monthly',
-              email: 'ryan.k@example.com',
-              method: 'Card',
-              usdValue: 5,
-              afterTrialUsd: 5,
-              createdAt: 'Converted Day 7 · 3d ago'
-            }
-          ],
+          sales: [],
           launchChecklist: createDefaultLaunchChecklist()
         };
       }
@@ -6917,7 +7303,7 @@
             ownerFailCount: rawFail,
             ownerLockoutUntil: safeLock,
             workspaceMode: (saved.workspaceMode === 'subjects' || saved.workspaceMode === 'vault' || saved.workspaceMode === 'notes') ? saved.workspaceMode : 'notes',
-            ownerTab: ['calculator', 'controls', 'sales'].indexOf(saved.ownerTab) >= 0 ? saved.ownerTab : 'calculator',
+            ownerTab: ['overview', 'sales', 'controls', 'content', 'security'].indexOf(saved.ownerTab) >= 0 ? saved.ownerTab : 'overview',
             outputTab: ['sheet', 'derivations', 'cards', 'quiz'].indexOf(saved.outputTab) >= 0 ? saved.outputTab : 'sheet',
             curriculumSubject: (saved.curriculumSubject === 'All' || findCurriculumSubject(saved.curriculumSubject)) ? saved.curriculumSubject : 'All',
             curriculumQuery: '',
@@ -6954,9 +7340,31 @@
             modalMethod: 'UPI',
             promoInput: '',
             promoApplied: false,
+            appliedPromoCode: '',
+            appliedPromoPct: 0,
             promoError: '',
             upgradeReceipt: null,
             confirmReset: false,
+            confirmClearMetrics: false,
+            salesFilter: 'all',
+            salesQuery: '',
+            planPricesUsd: saved.planPricesUsd && typeof saved.planPricesUsd === 'object' ? {
+              monthly: Math.min(999, Math.max(1, Number(saved.planPricesUsd.monthly) || 5)),
+              exam: Math.min(999, Math.max(1, Number(saved.planPricesUsd.exam) || 9)),
+              yearly: Math.min(999, Math.max(1, Number(saved.planPricesUsd.yearly) || 29))
+            } : { monthly: 5, exam: 9, yearly: 29 },
+            paymentLinks: saved.paymentLinks && typeof saved.paymentLinks === 'object' ? {
+              monthly: isValidHttpsUrl(saved.paymentLinks.monthly) ? String(saved.paymentLinks.monthly).trim() : '',
+              exam: isValidHttpsUrl(saved.paymentLinks.exam) ? String(saved.paymentLinks.exam).trim() : '',
+              yearly: isValidHttpsUrl(saved.paymentLinks.yearly) ? String(saved.paymentLinks.yearly).trim() : ''
+            } : { monthly: '', exam: '', yearly: '' },
+            promoCodes: sanitizePromoList(saved.promoCodes),
+            announcementEnabled: saved.announcementEnabled === true,
+            announcementText: typeof saved.announcementText === 'string' ? sanitizeText(saved.announcementText, 180) : '',
+            customFormulas: sanitizeCustomFormulas(saved.customFormulas),
+            customLessons: sanitizeCustomLessons(saved.customLessons),
+            auditLog: sanitizeAuditLog(saved.auditLog),
+            telemetry: sanitizeTelemetry(saved.telemetry),
             calc: saved.calc && typeof saved.calc === 'object' ? {
               visitors: Math.min(50000, Math.max(500, Number(saved.calc.visitors) || 10000)),
               trialPct: Math.min(20, Math.max(2, Number(saved.calc.trialPct) || 8)),
@@ -6964,7 +7372,7 @@
               avgPriceUsd: Math.min(15, Math.max(3, Number(saved.calc.avgPriceUsd) || 5)),
               adRpmUsd: Math.min(10, Math.max(0, Number(saved.calc.adRpmUsd) || 3))
             } : def.calc,
-            sales: sanitizeSalesList(saved.sales, def.sales),
+            sales: sanitizeSalesList(saved.sales),
             launchChecklist: mergedChecklist
           };
         } catch (_) {
@@ -6999,6 +7407,15 @@
           kit: state.kit,
           masteredIds: state.masteredIds,
           selectedPlanId: state.selectedPlanId,
+          planPricesUsd: state.planPricesUsd,
+          paymentLinks: state.paymentLinks,
+          promoCodes: state.promoCodes,
+          announcementEnabled: state.announcementEnabled,
+          announcementText: state.announcementText,
+          customFormulas: state.customFormulas,
+          customLessons: state.customLessons,
+          auditLog: state.auditLog,
+          telemetry: state.telemetry,
           calc: state.calc,
           sales: state.sales,
           launchChecklist: state.launchChecklist
@@ -7078,9 +7495,11 @@
 
       function formatPlanPrice(plan, multiplier) {
         var c = getCurrencyObj(state.currency);
-        var base = Object.prototype.hasOwnProperty.call(plan.prices, c.code)
+        var activeUsd = getPlanPriceUsd(plan);
+        var isOverridden = activeUsd !== plan.usdValue;
+        var base = (!isOverridden && Object.prototype.hasOwnProperty.call(plan.prices, c.code))
           ? plan.prices[c.code]
-          : computeNiceCurrencyAmount(plan.usdValue * c.rate, c.zeroDecimal);
+          : (c.code === 'USD' ? activeUsd : computeNiceCurrencyAmount(activeUsd * c.rate, c.zeroDecimal));
         var amt = base * (multiplier == null ? 1 : multiplier);
         var loc = c.locale || 'en-US';
         if (c.zeroDecimal || amt >= 100) {
@@ -7229,9 +7648,14 @@
       }
 
       function lockAndExitOwner(customMsg) {
+        var wasUnlocked = state.ownerUnlocked === true;
         clearExamTimer();
         clearOwnerTimers();
         state.examMode = false;
+        if (wasUnlocked) {
+          recordAudit('Owner locked', customMsg || 'Locked and exited console');
+          flushPersist();
+        }
         state.ownerUnlocked = false;
         state.ownerAuthOpen = false;
         state.ownerAuthError = '';
@@ -7257,6 +7681,7 @@
         state.upgradeReceipt = null;
         if (planId) state.selectedPlanId = getPlanFromList(planId);
         state.promoError = '';
+        recordTelemetry('upgrade_open');
         renderModalSlot();
       }
 
@@ -7276,6 +7701,7 @@
             state.solverValues[inp.key] = inp.defaultVal;
           }
         }
+        recordTelemetry('formula', { subject: item.subject });
         renderFormulaModalSlot();
       }
 
@@ -7402,6 +7828,55 @@
         );
       }
 
+      function renderRealActivityChartSvg() {
+        var tel = state.telemetry || createEmptyTelemetry();
+        var days = [];
+        var maxVal = 2;
+        var now = new Date();
+        for (var d = 6; d >= 0; d -= 1) {
+          var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - d);
+          var key = getTodayKey(dt);
+          var lbl = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          var entry = tel.dailyLog && tel.dailyLog[key] ? tel.dailyLog[key] : { visits: 0, kits: 0, trials: 0, revenueUsd: 0 };
+          var total = (entry.kits || 0) + (entry.trials || 0);
+          if (total > maxVal) maxVal = total;
+          days.push({ lbl: lbl, visits: entry.visits || 0, kits: entry.kits || 0, trials: entry.trials || 0 });
+        }
+        var chartH = 140;
+        var baseY = 172;
+        var topY = baseY - chartH;
+        var startX = 64;
+        var stepW = 74;
+        var barW = 36;
+        var grid = '';
+        for (var g = 0; g <= 2; g += 1) {
+          var frac = g / 2;
+          var gy = baseY - frac * chartH;
+          grid += '<line x1="50" y1="' + gy + '" x2="580" y2="' + gy + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="' + (g === 0 ? '' : '4 4') + '" />' +
+            '<text x="42" y="' + (gy + 4) + '" text-anchor="end" fill="var(--muted-foreground)" font-size="12">' + Math.round(maxVal * frac) + '</text>';
+        }
+        var bars = '';
+        for (var i = 0; i < days.length; i += 1) {
+          var row = days[i];
+          var kitH = (row.kits / maxVal) * chartH;
+          var trlH = (row.trials / maxVal) * chartH;
+          var x = startX + i * stepW;
+          var kitY = baseY - kitH;
+          var trlY = kitY - trlH;
+          var sum = row.kits + row.trials;
+          bars +=
+            (kitH > 0 ? '<rect x="' + x + '" y="' + kitY.toFixed(1) + '" width="' + barW + '" height="' + kitH.toFixed(1) + '" rx="4" fill="var(--chart-1)" />' : '') +
+            (trlH > 0 ? '<rect x="' + x + '" y="' + trlY.toFixed(1) + '" width="' + barW + '" height="' + trlH.toFixed(1) + '" rx="4" fill="var(--chart-2)" />' : '') +
+            '<text x="' + (x + barW / 2) + '" y="' + Math.max(topY - 6, trlY - 8).toFixed(1) + '" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">' + sum + '</text>' +
+            '<text x="' + (x + barW / 2) + '" y="' + (baseY + 22) + '" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">' + escapeHtml(row.lbl) + '</text>';
+        }
+        return (
+          '<svg viewBox="0 0 600 206" class="w-full h-auto block" role="img" aria-label="Last 7 days real activity chart">' +
+            grid + bars +
+          '</svg>'
+        );
+      }
+
       /* ---------------- Header ---------------- */
       function renderHeader() {
         var popLangSet = createSafeMap();
@@ -7507,7 +7982,7 @@
             '</svg>' +
             '<div class="min-w-0 flex-1">' +
               '<div class="text-sm font-bold truncate">Every World Subject, Mapped</div>' +
-              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' ready lessons</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + getCurriculumStats().subjects + ' subjects · ' + getCurriculumStats().chapters + ' chapters · ' + getCurriculumStats().lessons + ' ready lessons</div>' +
             '</div>' +
           '</div>' +
           '<div class="flex items-center gap-3.5 py-2 border-b border-[var(--border)]">' +
@@ -7517,7 +7992,7 @@
             '</svg>' +
             '<div class="min-w-0 flex-1">' +
               '<div class="text-sm font-bold truncate">Formulas, Proofs &amp; Live Solvers</div>' +
-              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + FORMULA_VAULT.length + ' step-by-step derivations · ' + SOLVER_COUNT + ' instant calculators</div>' +
+              '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">' + getAllFormulas().length + ' step-by-step derivations · ' + SOLVER_COUNT + ' instant calculators</div>' +
             '</div>' +
           '</div>' +
           '<div class="flex items-center gap-3.5 py-2">' +
@@ -7543,9 +8018,9 @@
             (on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]');
         };
         return (
-          '<button type="button" id="ws-tab-subjects" data-action="set-workspace-mode" data-wsmode="subjects" class="' + cls(sActive) + '">' + escapeHtml(t('tabSubjects', { s: CURRICULUM_STATS.subjects })) + '</button>' +
+          '<button type="button" id="ws-tab-subjects" data-action="set-workspace-mode" data-wsmode="subjects" class="' + cls(sActive) + '">' + escapeHtml(t('tabSubjects', { s: getCurriculumStats().subjects })) + '</button>' +
           '<button type="button" id="ws-tab-notes" data-action="set-workspace-mode" data-wsmode="notes" class="' + cls(nActive) + '">' + escapeHtml(t('tabNotes')) + '</button>' +
-          '<button type="button" id="ws-tab-vault" data-action="set-workspace-mode" data-wsmode="vault" class="' + cls(vActive) + '">' + (proUnlocked ? escapeHtml(t('tabFormulas', { f: FORMULA_VAULT.length })) : '🔒 ' + escapeHtml(t('tabFormulas', { f: FORMULA_VAULT.length })) + ' · 7d Free') + '</button>'
+          '<button type="button" id="ws-tab-vault" data-action="set-workspace-mode" data-wsmode="vault" class="' + cls(vActive) + '">' + (proUnlocked ? escapeHtml(t('tabFormulas', { f: getAllFormulas().length })) : '🔒 ' + escapeHtml(t('tabFormulas', { f: getAllFormulas().length })) + ' · 7d Free') + '</button>'
         );
       }
 
@@ -7556,10 +8031,11 @@
           (allActive
             ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
             : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]') +
-        '">All (' + CURRICULUM_STATS.subjects + ')</button>';
+        '">All (' + getCurriculumStats().subjects + ')</button>';
 
-        for (var i = 0; i < WORLD_CURRICULUM.length; i += 1) {
-          var sub = WORLD_CURRICULUM[i];
+        var currList = getCurriculumWithCustom();
+        for (var i = 0; i < currList.length; i += 1) {
+          var sub = currList[i];
           var active = state.curriculumSubject === sub.id;
           var lessonCount = 0;
           for (var j = 0; j < sub.chapters.length; j += 1) lessonCount += sub.chapters[j].lessons.length;
@@ -7591,7 +8067,7 @@
             anyTopicCard +
             '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] p-8 text-center space-y-3">' +
               '<div class="text-base font-bold">No built-in lesson matched “' + escapeHtml(q) + '”</div>' +
-              '<p class="text-sm text-[var(--muted-foreground)]">Click above to generate a custom study kit for any topic in the world, or clear the search to browse all ' + CURRICULUM_STATS.subjects + ' subjects.</p>' +
+              '<p class="text-sm text-[var(--muted-foreground)]">Click above to generate a custom study kit for any topic in the world, or clear the search to browse all ' + getCurriculumStats().subjects + ' subjects.</p>' +
               '<button type="button" data-action="clear-curriculum-search" class="btn-press px-4 py-2 rounded-lg text-sm font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Clear Search</button>' +
             '</div>'
           );
@@ -7663,7 +8139,7 @@
 
         var expandBtn = matches.length > cap
           ? '<div class="flex justify-center pt-1">' +
-              '<button type="button" id="curriculum-show-all-btn" data-action="toggle-curriculum-all" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] shadow-card">Show all ' + matches.length + ' subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons)</button>' +
+              '<button type="button" id="curriculum-show-all-btn" data-action="toggle-curriculum-all" class="btn-press px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] shadow-card">Show all ' + matches.length + ' subjects (' + getCurriculumStats().chapters + ' chapters, ' + getCurriculumStats().lessons + ' lessons)</button>' +
             '</div>'
           : '';
 
@@ -7676,7 +8152,7 @@
             '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
               '<div class="space-y-0.5">' +
                 '<h3 class="text-base sm:text-lg font-bold tracking-[-0.02em]">Explore the World Curriculum</h3>' +
-                '<p class="text-xs sm:text-sm text-[var(--muted-foreground)]">' + CURRICULUM_STATS.subjects + ' subjects · ' + CURRICULUM_STATS.chapters + ' chapters · ' + CURRICULUM_STATS.lessons + ' crisp lessons — launch a full study kit in one tap.</p>' +
+                '<p class="text-xs sm:text-sm text-[var(--muted-foreground)]">' + getCurriculumStats().subjects + ' subjects · ' + getCurriculumStats().chapters + ' chapters · ' + getCurriculumStats().lessons + ' crisp lessons — launch a full study kit in one tap.</p>' +
               '</div>' +
               '<span class="px-3 py-1 rounded-full text-xs font-semibold tint-success whitespace-nowrap self-start sm:self-auto">' + LANGUAGE_COUNT + ' Languages Live</span>' +
             '</div>' +
@@ -7718,7 +8194,7 @@
         var proUnlocked = hasProAccess();
         var matches = searchVault(state.vaultQuery, state.vaultSubject);
         if (matches.length === 0) {
-          var suggestions = FORMULA_VAULT.slice(0, 3);
+          var suggestions = getAllFormulas().slice(0, 3);
           var suggHtml = suggestions.map(function (it) {
             if (proUnlocked) {
               return '<button type="button" data-action="open-formula" data-id="' + escapeHtml(it.id) + '" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">' + escapeHtml(it.title) + '</button>';
@@ -7804,11 +8280,11 @@
           ? '<div class="rounded-2xl bg-[var(--card)] border border-[var(--primary)] ring-primary-soft shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">' +
               '<div class="space-y-1.5 min-w-0">' +
                 '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold tint-primary">Exclusive to 7-Day Free Trial &amp; Pro</span>' +
-                '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">Master all ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Derivations &amp; ' + SOLVER_COUNT + ' Live Solvers</h3>' +
+                '<h3 class="text-lg sm:text-xl font-bold tracking-[-0.02em]">Master all ' + getAllFormulas().length + ' Formulas, Step-by-Step Derivations &amp; ' + SOLVER_COUNT + ' Live Solvers</h3>' +
                 '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">Reveal every equation, proof, exam trap, interactive calculator, and auto-detected formula from your pasted notes — free for 7 full days (' + formatZero() + ' today, cancel in 1 click).</p>' +
               '</div>' +
               '<div class="flex flex-wrap items-center gap-2.5 shrink-0">' +
-                '<button type="button" data-action="open-upgrade" data-reason="Master all ' + FORMULA_VAULT.length + ' formulas, derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press cta-glow px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Claim 7 Days Free</button>' +
+                '<button type="button" data-action="open-upgrade" data-reason="Master all ' + getAllFormulas().length + ' formulas, derivations &amp; ' + SOLVER_COUNT + ' live solvers free for 7 days" class="btn-press cta-glow px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Claim 7 Days Free</button>' +
                 '<a href="#pricing" class="btn-press px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] whitespace-nowrap">Compare Plans</a>' +
               '</div>' +
             '</div>'
@@ -7918,7 +8394,7 @@
                 '</div>' +
                 '<p class="text-sm text-[var(--muted-foreground)] mt-3">' + escapeHtml(p.desc) + '</p>' +
                 '<ul class="space-y-2.5 mt-4 pt-4 border-t border-[var(--border)] text-sm text-[var(--foreground)]">' +
-                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> All ' + FORMULA_VAULT.length + ' Formulas, Step-by-Step Proofs &amp; ' + SOLVER_COUNT + ' Live Solvers</li>' +
+                  '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> All ' + getAllFormulas().length + ' Formulas, Step-by-Step Proofs &amp; ' + SOLVER_COUNT + ' Live Solvers</li>' +
                   '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Automatic formula detection inside your pasted notes</li>' +
                   '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Unlimited daily study kits &amp; 60s Timed Exam Mode</li>' +
                   '<li class="flex items-center gap-2"><span class="text-[var(--success)] font-bold">✓</span> Print-ready revision sheets &amp; 100% ad-free focus</li>' +
@@ -8158,7 +8634,7 @@
                   '<p class="text-sm text-[var(--muted-foreground)] leading-relaxed">' +
                     (totalFormulas > 0
                       ? 'Start your 7-day free trial (' + formatZero() + ' today, cancel anytime) or upgrade to Pro to reveal every equation, step-by-step derivation, live solver, and printable sheet — your pasted notes stay right where they are.'
-                      : 'Start your 7-day free trial (' + formatZero() + ' today, cancel anytime) to unlock auto-detected note formulas plus all ' + FORMULA_VAULT.length + ' Vault derivations &amp; ' + SOLVER_COUNT + ' live solvers.') +
+                      : 'Start your 7-day free trial (' + formatZero() + ' today, cancel anytime) to unlock auto-detected note formulas plus all ' + getAllFormulas().length + ' Vault derivations &amp; ' + SOLVER_COUNT + ' live solvers.') +
                   '</p>' +
                 '</div>' +
                 (lockedRows ? '<div class="space-y-2">' + lockedRows + '</div>' : '') +
@@ -8175,7 +8651,7 @@
               '<div class="' + animClass + 'py-8 text-center space-y-4">' +
                 '<div>' +
                   '<div class="text-base font-bold">No formulas detected in these notes yet</div>' +
-                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Paste any equation like F = ma, PV = nRT, or E = mc² in your notes — or browse all ' + FORMULA_VAULT.length + ' step-by-step derivations in the Formula Vault.</p>' +
+                  '<p class="text-sm text-[var(--muted-foreground)] mt-1">Paste any equation like F = ma, PV = nRT, or E = mc² in your notes — or browse all ' + getAllFormulas().length + ' step-by-step derivations in the Formula Vault.</p>' +
                 '</div>' +
                 '<button type="button" data-action="set-workspace-mode" data-wsmode="vault" class="btn-press px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Browse Formula Vault</button>' +
               '</div>'
@@ -8470,12 +8946,12 @@
           {
             num: '01',
             title: 'Pick any subject or drop in notes',
-            desc: 'Dive into ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) or paste your own lecture notes in any of ' + LANGUAGE_COUNT + ' languages.'
+            desc: 'Dive into ' + getCurriculumStats().subjects + ' world subjects (' + getCurriculumStats().chapters + ' chapters, ' + getCurriculumStats().lessons + ' lessons) or paste your own lecture notes in any of ' + LANGUAGE_COUNT + ' languages.'
           },
           {
             num: '02',
             title: 'Watch confusion turn into clarity',
-            desc: 'Get plain-English explanations and instant flashcards free — plus unlock all ' + FORMULA_VAULT.length + ' formulas, proofs & ' + SOLVER_COUNT + ' live solvers with your 7-day free trial.'
+            desc: 'Get plain-English explanations and instant flashcards free — plus unlock all ' + getAllFormulas().length + ' formulas, proofs & ' + SOLVER_COUNT + ' live solvers with your 7-day free trial.'
           },
           {
             num: '03',
@@ -8507,11 +8983,11 @@
         var faqs = [
           {
             q: 'What exactly do I get the second I open Study Pulse?',
-            a: 'Instant access to ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.chapters + ' chapters, ' + CURRICULUM_STATS.lessons + ' lessons) and note parsing in ' + LANGUAGE_COUNT + ' ISO world languages (26 native UI packs plus browser auto-translate & RTL script support). Start the 7-day free trial or any Pro plan to unlock all ' + FORMULA_VAULT.length + ' formulas & step-by-step derivations across ' + (SUBJECTS.length - 1) + ' Vault subjects, ' + SOLVER_COUNT + ' live solvers, and automatic equation detection.'
+            a: 'Instant access to ' + getCurriculumStats().subjects + ' world subjects (' + getCurriculumStats().chapters + ' chapters, ' + getCurriculumStats().lessons + ' lessons) and note parsing in ' + LANGUAGE_COUNT + ' ISO world languages (26 native UI packs plus browser auto-translate & RTL script support). Start the 7-day free trial or any Pro plan to unlock all ' + getAllFormulas().length + ' formulas & step-by-step derivations across ' + (SUBJECTS.length - 1) + ' Vault subjects, ' + SOLVER_COUNT + ' live solvers, and automatic equation detection.'
           },
           {
             q: 'Is the 7-day free trial truly zero risk?',
-            a: 'Yes — you pay ' + formatZero() + ' today and unlock everything for 7 full days: all ' + FORMULA_VAULT.length + ' formulas & proofs, ' + SOLVER_COUNT + ' live calculators, pasted-note formula detection, unlimited study kits, 60s Timed Exam Mode, print-ready sheets, and zero ads. Cancel in one click before day 7 and pay nothing.'
+            a: 'Yes — you pay ' + formatZero() + ' today and unlock everything for 7 full days: all ' + getAllFormulas().length + ' formulas & proofs, ' + SOLVER_COUNT + ' live calculators, pasted-note formula detection, unlimited study kits, 60s Timed Exam Mode, print-ready sheets, and zero ads. Cancel in one click before day 7 and pay nothing.'
           },
           {
             q: 'Does it work on my phone without installing anything?',
@@ -8533,24 +9009,31 @@
           );
         }).join('');
 
+        var announcementHtml = (state.announcementEnabled && state.announcementText && state.announcementText.trim())
+          ? '<div class="tint-primary border-b border-[var(--border)] px-4 py-2.5 text-center text-xs sm:text-sm font-medium">' +
+              escapeHtml(state.announcementText) +
+            '</div>'
+          : '';
+
         return (
           '<main class="flex-1">' +
+            announcementHtml +
             '<section class="hero-atmosphere border-b border-[var(--border)]">' +
               '<div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">' +
                 '<div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">' +
                   '<div class="lg:col-span-7 space-y-6">' +
                     '<p class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tint-primary border border-[var(--border)]">' + escapeHtml(t('heroKicker')) + '</p>' +
                     '<h1 class="hero-heading text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]">' + heroTitleHtml + '</h1>' +
-                    '<p class="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-2xl">' + escapeHtml(t('heroSubtitle', { s: CURRICULUM_STATS.subjects, c: CURRICULUM_STATS.chapters, l: CURRICULUM_STATS.lessons, langCount: LANGUAGE_COUNT, f: FORMULA_VAULT.length, sol: SOLVER_COUNT })) + '</p>' +
+                    '<p class="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-2xl">' + escapeHtml(t('heroSubtitle', { s: getCurriculumStats().subjects, c: getCurriculumStats().chapters, l: getCurriculumStats().lessons, langCount: LANGUAGE_COUNT, f: getAllFormulas().length, sol: SOLVER_COUNT })) + '</p>' +
                     '<div class="flex flex-wrap items-center gap-3 pt-1">' +
                       '<button type="button" data-action="open-upgrade" data-reason="Unlock full Pro power free for 7 days — cancel in 1 click" class="btn-press cta-glow inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-semibold hover:opacity-90">' + escapeHtml(t('startTrial')) + '</button>' +
                       '<button type="button" data-action="explore-subjects" class="btn-press inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-sm font-semibold hover:border-[var(--primary)]">' + escapeHtml(t('exploreSubjects')) + '</button>' +
                       '<button type="button" data-action="explore-vault" class="btn-press inline-flex items-center justify-center px-5 py-3 rounded-xl bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] text-sm font-semibold hover:border-[var(--primary)]">' + escapeHtml(t('exploreVault')) + '</button>' +
                     '</div>' +
                     '<div class="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-4 border-t border-[var(--border)] max-w-2xl text-xs sm:text-sm">' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + CURRICULUM_STATS.subjects + ' subjects</span> <span class="text-[var(--muted-foreground)]">' + CURRICULUM_STATS.lessons + ' bite-sized lessons</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + getCurriculumStats().subjects + ' subjects</span> <span class="text-[var(--muted-foreground)]">' + getCurriculumStats().lessons + ' bite-sized lessons</span></div>' +
                       '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + LANGUAGE_COUNT + ' languages</span> <span class="text-[var(--muted-foreground)]">global &amp; RTL ready</span></div>' +
-                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + FORMULA_VAULT.length + ' formulas</span> <span class="text-[var(--muted-foreground)]">' + SOLVER_COUNT + ' live solvers</span></div>' +
+                      '<div><span class="font-bold text-[var(--foreground)] tabular-nums">' + getAllFormulas().length + ' formulas</span> <span class="text-[var(--muted-foreground)]">' + SOLVER_COUNT + ' live solvers</span></div>' +
                       '<div><span class="font-bold text-[var(--success)] tabular-nums">' + formatZero() + ' today</span> <span class="text-[var(--muted-foreground)]">full 7-day Pro access</span></div>' +
                     '</div>' +
                   '</div>' +
@@ -8750,16 +9233,19 @@
         );
       }
 
-      /* ---------------- Private Owner View ---------------- */
+      /* ---------------- Private Owner View (100% Real Zero-Base Command Center) ---------------- */
       function renderOwnerTabsHtml() {
+        var summary = getSalesSummary();
         return [
-          { id: 'calculator', label: 'Revenue Calculator' },
-          { id: 'controls', label: 'App Controls' },
-          { id: 'sales', label: 'Trials, Sales & Launch' }
+          { id: 'overview', label: 'Live Overview' },
+          { id: 'sales', label: 'Trials & Customers (' + summary.totalTrialsEver + ')' },
+          { id: 'controls', label: 'Site, Pricing & Promos' },
+          { id: 'content', label: 'Content Studio' },
+          { id: 'security', label: 'Security, Audit & Backup' }
         ].map(function (t) {
           var active = state.ownerTab === t.id;
           return (
-            '<button type="button" data-action="set-owner-tab" data-tab="' + t.id + '" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 ' +
+            '<button type="button" data-action="set-owner-tab" data-tab="' + t.id + '" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ' +
               (active
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)]') +
@@ -8768,93 +9254,277 @@
         }).join('');
       }
 
+      function renderFilteredSalesRowsHtml() {
+        var q = String(state.salesQuery || '').trim().toLowerCase();
+        var filt = state.salesFilter || 'all';
+        var rows = (state.sales || []).filter(function (sale) {
+          if (filt === 'trial' && !(sale.type === '7-Day Trial' && sale.status === 'active')) return false;
+          if (filt === 'pro' && !(sale.type === 'Paid Pro' || sale.status === 'converted')) return false;
+          if (filt === 'canceled' && sale.status !== 'canceled') return false;
+          if (q) {
+            var hay = (sale.id + ' ' + sale.email + ' ' + sale.planName + ' ' + sale.method + ' ' + (sale.promoCode || '')).toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        if (rows.length === 0) {
+          return '<div class="py-8 text-center space-y-1.5">' +
+            '<div class="text-sm font-semibold text-[var(--foreground)]">' + (state.sales.length === 0 ? 'No real trials or paid customers yet' : 'No records match this filter') + '</div>' +
+            '<p class="text-xs text-[var(--muted-foreground)]">' + (state.sales.length === 0 ? 'Counts start at 0 with zero fake data. As soon as a visitor starts a 7-day trial, it appears here immediately.' : 'Try clearing the search box or switching the filter.') + '</p>' +
+          '</div>';
+        }
+
+        return rows.map(function (sale) {
+          var isCanceled = sale.status === 'canceled';
+          var isPaid = !isCanceled && (sale.type === 'Paid Pro' || sale.status === 'converted');
+          var isActiveTrial = !isCanceled && !isPaid;
+          var badgeCls = isCanceled ? 'tint-error' : (isPaid ? 'tint-success' : 'tint-primary');
+          var badgeText = isCanceled ? 'Canceled' : (isPaid ? 'Paid Pro' : 'Active 7d Trial');
+          var daysLeft = 0;
+          if (isActiveTrial && sale.trialEndsIso) {
+            daysLeft = Math.max(0, Math.ceil((new Date(sale.trialEndsIso).getTime() - Date.now()) / 86400000));
+          }
+          var promoBadge = sale.promoCode ? '<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] font-mono">' + escapeHtml(sale.promoCode) + ' −' + sale.discountPct + '%</span>' : '';
+          var actionBtns = '';
+          if (isActiveTrial) {
+            actionBtns += '<button type="button" data-action="convert-sale" data-id="' + escapeHtml(sale.id) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--success)] text-[var(--primary-foreground)] hover:opacity-90 whitespace-nowrap">Mark Paid Pro</button>';
+            actionBtns += '<button type="button" data-action="cancel-sale" data-id="' + escapeHtml(sale.id) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--warning)] whitespace-nowrap">Cancel</button>';
+          } else if (isPaid) {
+            actionBtns += '<button type="button" data-action="cancel-sale" data-id="' + escapeHtml(sale.id) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--warning)] whitespace-nowrap">Mark Canceled</button>';
+          }
+          actionBtns += '<button type="button" data-action="delete-sale" data-id="' + escapeHtml(sale.id) + '" class="btn-press px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--error)] bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)] whitespace-nowrap">Delete</button>';
+
+          return (
+            '<div class="py-3.5 border-t border-[var(--border)] first:border-t-0 flex flex-col sm:flex-row sm:items-start justify-between gap-3">' +
+              '<div class="min-w-0 space-y-1">' +
+                '<div class="flex flex-wrap items-center gap-2">' +
+                  '<span class="font-mono text-xs font-semibold text-[var(--foreground)]">' + escapeHtml(sale.id) + '</span>' +
+                  '<span class="text-sm font-semibold">' + escapeHtml(sale.planName) + '</span>' +
+                  '<span class="text-xs px-2 py-0.5 rounded-full font-semibold ' + badgeCls + '">' + badgeText + '</span>' +
+                  promoBadge +
+                '</div>' +
+                '<p class="text-xs text-[var(--muted-foreground)] break-all">' + escapeHtml(sale.email) + ' · ' + escapeHtml(sale.method) + ' · ' + escapeHtml(sale.createdAt) + (isActiveTrial ? ' · ' + daysLeft + 'd left' : '') + '</p>' +
+                '<div class="flex flex-wrap items-center gap-1.5 pt-1">' + actionBtns + '</div>' +
+              '</div>' +
+              '<div class="sm:text-right shrink-0">' +
+                '<div class="text-base font-bold tabular-nums">' + (isPaid ? formatUsdAsCurrency(sale.usdValue) : formatZero()) + '</div>' +
+                (isActiveTrial ? '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">then ' + formatUsdAsCurrency(sale.afterTrialUsd) + '</div>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderTopMapListHtml(countMap, emptyLabel, labelFn) {
+        var entries = Object.keys(countMap || {}).map(function (k) {
+          return { key: k, count: countMap[k] };
+        }).sort(function (a, b) { return b.count - a.count; }).slice(0, 5);
+        if (entries.length === 0) {
+          return '<p class="text-xs text-[var(--muted-foreground)] py-3">' + escapeHtml(emptyLabel) + '</p>';
+        }
+        var maxC = Math.max(1, entries[0].count);
+        return entries.map(function (e) {
+          var pct = Math.max(6, Math.round((e.count / maxC) * 100));
+          var label = labelFn ? labelFn(e.key) : e.key;
+          return (
+            '<div class="space-y-1">' +
+              '<div class="flex items-center justify-between gap-2 text-xs">' +
+                '<span class="font-medium truncate">' + escapeHtml(label) + '</span>' +
+                '<span class="font-mono font-semibold tabular-nums shrink-0">' + e.count + '</span>' +
+              '</div>' +
+              '<div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">' +
+                '<div class="h-full bg-[var(--primary)] rounded-full" style="width:' + pct + '%;"></div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
       function renderOwnerBodyHtml() {
-        if (state.ownerTab === 'calculator') {
+        var summary = getSalesSummary();
+        var tel = state.telemetry || createEmptyTelemetry();
+
+        if (state.ownerTab === 'overview') {
+          var visitToTrialPct = tel.pageVisits > 0 ? Math.round((summary.totalTrialsEver / tel.pageVisits) * 1000) / 10 : 0;
+          var trialToPaidPct = (summary.activeTrials + summary.paidProCount) > 0
+            ? Math.round((summary.paidProCount / (summary.activeTrials + summary.paidProCount)) * 1000) / 10
+            : 0;
           var m = computeFunnelMetrics();
+
           return (
             '<div class="panel-in space-y-6">' +
-              '<div>' +
-                '<h3 class="text-xl font-bold tracking-[-0.02em]">7-day trial funnel simulator</h3>' +
-                '<p class="text-sm text-[var(--muted-foreground)] mt-1">Model monthly passive revenue from visitors starting a 1-week free trial, converting to paid Pro, plus Free-tier ad RPM.</p>' +
+              '<div class="rounded-xl bg-[var(--content)] border border-[var(--border)] px-4 py-3 text-xs text-[var(--muted-foreground)] leading-relaxed">' +
+                '<strong class="text-[var(--foreground)]">100% Real Data Mode:</strong> Zero pre-filled or placeholder users. Every count below starts at <strong class="text-[var(--foreground)]">0</strong> and increments only from real actions in this browser (e.g., 1 real 7-day trial = <strong>Active 7-Day Trials: 1</strong>). Connect a cloud database to aggregate visitors across all devices globally.' +
               '</div>' +
 
-              '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">' +
+              '<div class="grid grid-cols-2 lg:grid-cols-3 gap-4">' +
                 '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
-                  '<div class="text-xs text-[var(--muted-foreground)]">New 7-day trials / mo</div>' +
-                  '<div id="kpi-trials" class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + m.monthlyTrials.toLocaleString('en-US') + '</div>' +
-                  '<div id="kpi-trials-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + state.calc.trialPct + '% of visitors</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)]">Active 7-Day Trials</div>' +
+                  '<div class="text-2xl sm:text-3xl font-bold tabular-nums mt-1 text-[var(--primary)]">' + summary.activeTrials + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + summary.totalTrialsEver + ' total recorded</div>' +
                 '</div>' +
                 '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
-                  '<div class="text-xs text-[var(--muted-foreground)]">Paid upgrades / mo</div>' +
-                  '<div id="kpi-pro" class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(m.proMoUsd) + '</div>' +
-                  '<div id="kpi-pro-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + m.paidUsers.toLocaleString('en-US') + ' paying users</div>' +
-                '</div>' +
-                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
-                  '<div class="text-xs text-[var(--muted-foreground)]">Passive ad revenue / mo</div>' +
-                  '<div id="kpi-ads" class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(m.adMoUsd) + '</div>' +
-                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5">' + (state.adsEnabled ? 'Free-tier ads on' : 'Ads hidden') + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)]">Paid Pro Users</div>' +
+                  '<div class="text-2xl sm:text-3xl font-bold tabular-nums mt-1 text-[var(--success)]">' + summary.paidProCount + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + summary.canceledCount + ' canceled</div>' +
                 '</div>' +
                 '<div class="rounded-2xl bg-[var(--card)] border border-[var(--primary)] shadow-card p-4 sm:p-5">' +
-                  '<div class="text-xs font-medium text-[var(--primary)]">Net passive profit / mo</div>' +
-                  '<div id="kpi-net" class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(m.netMoUsd) + '</div>' +
-                  '<div id="kpi-year" class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + formatUsdAsCurrency(m.netYrUsd) + ' / yr</div>' +
+                  '<div class="text-xs font-medium text-[var(--primary)]">Real Collected Revenue</div>' +
+                  '<div class="text-2xl sm:text-3xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(summary.collectedUsd) + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">Converted Paid Pro only</div>' +
+                '</div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
+                  '<div class="text-xs text-[var(--muted-foreground)]">Scheduled After-Trial Value</div>' +
+                  '<div class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(summary.pendingTrialUsd) + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5">If active trials convert</div>' +
+                '</div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
+                  '<div class="text-xs text-[var(--muted-foreground)]">Study Kits Built</div>' +
+                  '<div class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + tel.kitsBuilt + '</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">' + tel.pageVisits + ' visits · ' + tel.upgradeModalOpens + ' modal opens</div>' +
+                '</div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5">' +
+                  '<div class="text-xs text-[var(--muted-foreground)]">Real Trial Conversion</div>' +
+                  '<div class="text-xl sm:text-2xl font-bold tabular-nums mt-1">' + trialToPaidPct + '%</div>' +
+                  '<div class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">Visit → Trial: ' + visitToTrialPct + '%</div>' +
                 '</div>' +
               '</div>' +
 
               '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">' +
-                '<div class="lg:col-span-5 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-5">' +
-                  '<div>' +
-                    '<div class="flex items-center justify-between text-sm mb-2">' +
-                      '<label for="sl-visitors" class="font-medium">Monthly visitors</label>' +
-                      '<span id="lbl-visitors" class="font-mono font-bold tabular-nums">' + state.calc.visitors.toLocaleString('en-US') + '</span>' +
-                    '</div>' +
-                    '<input id="sl-visitors" type="range" min="500" max="50000" step="500" value="' + state.calc.visitors + '" data-action="calc-slider" data-field="visitors" class="w-full" />' +
-                  '</div>' +
-                  '<div>' +
-                    '<div class="flex items-center justify-between text-sm mb-2">' +
-                      '<label for="sl-trial-pct" class="font-medium">Start 7-day trial (%)</label>' +
-                      '<span id="lbl-trial-pct" class="font-mono font-bold tabular-nums">' + state.calc.trialPct + '%</span>' +
-                    '</div>' +
-                    '<input id="sl-trial-pct" type="range" min="2" max="20" step="1" value="' + state.calc.trialPct + '" data-action="calc-slider" data-field="trialPct" class="w-full" />' +
-                  '</div>' +
-                  '<div>' +
-                    '<div class="flex items-center justify-between text-sm mb-2">' +
-                      '<label for="sl-t2p" class="font-medium">Trial → Paid conversion (%)</label>' +
-                      '<span id="lbl-t2p" class="font-mono font-bold tabular-nums">' + state.calc.trialToPaidPct + '%</span>' +
-                    '</div>' +
-                    '<input id="sl-t2p" type="range" min="15" max="65" step="5" value="' + state.calc.trialToPaidPct + '" data-action="calc-slider" data-field="trialToPaidPct" class="w-full" />' +
-                  '</div>' +
-                  '<div>' +
-                    '<div class="flex items-center justify-between text-sm mb-2">' +
-                      '<label for="sl-price" class="font-medium">Avg. Pro plan price</label>' +
-                      '<span id="lbl-price" class="font-mono font-bold tabular-nums">' + formatUsdAsCurrency(state.calc.avgPriceUsd) + '</span>' +
-                    '</div>' +
-                    '<input id="sl-price" type="range" min="3" max="15" step="1" value="' + state.calc.avgPriceUsd + '" data-action="calc-slider" data-field="avgPriceUsd" class="w-full" />' +
-                  '</div>' +
-                  '<div class="pt-4 border-t border-[var(--border)]">' +
-                    '<div class="flex items-center justify-between text-sm mb-2">' +
-                      '<label for="sl-rpm" class="font-medium">Ad RPM / 1k free views</label>' +
-                      '<span id="lbl-rpm" class="font-mono font-bold tabular-nums">' + formatUsdAsCurrency(state.calc.adRpmUsd) + '</span>' +
-                    '</div>' +
-                    '<input id="sl-rpm" type="range" min="0" max="10" step="0.5" value="' + state.calc.adRpmUsd + '" data-action="calc-slider" data-field="adRpmUsd" class="w-full" />' +
-                  '</div>' +
-                '</div>' +
-
                 '<div class="lg:col-span-7 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
                   '<div class="flex flex-wrap items-center justify-between gap-2">' +
                     '<div>' +
-                      '<h4 class="text-base font-bold">6-month passive traffic ramp</h4>' +
-                      '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Models steady growth from 35% of target in Month 1 to 100% by Month 6 after fees &amp; hosting.</p>' +
+                      '<h3 class="text-base sm:text-lg font-bold tracking-[-0.02em]">Last 7 Days Real Activity</h3>' +
+                      '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Actual study kits built and 7-day trials started each day.</p>' +
                     '</div>' +
                     '<div class="flex items-center gap-4 text-xs text-[var(--muted-foreground)]">' +
-                      '<span class="inline-flex items-center gap-1.5"><span style="width:10px;height:10px;border-radius:3px;background:var(--chart-1);display:inline-block;"></span>Pro plans</span>' +
-                      '<span class="inline-flex items-center gap-1.5"><span style="width:10px;height:10px;border-radius:3px;background:var(--chart-2);display:inline-block;"></span>Free-tier ads</span>' +
+                      '<span class="inline-flex items-center gap-1.5"><span style="width:10px;height:10px;border-radius:3px;background:var(--chart-1);display:inline-block;"></span>Kits</span>' +
+                      '<span class="inline-flex items-center gap-1.5"><span style="width:10px;height:10px;border-radius:3px;background:var(--chart-2);display:inline-block;"></span>7d Trials</span>' +
                     '</div>' +
                   '</div>' +
-                  '<div id="growth-chart-wrap" class="w-full overflow-x-auto">' +
-                    renderGrowthChartSvg(m.proMoUsd, m.adMoUsd) +
+                  '<div class="w-full overflow-x-auto">' + renderRealActivityChartSvg() + '</div>' +
+                '</div>' +
+
+                '<div class="lg:col-span-5 space-y-5">' +
+                  '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 space-y-3">' +
+                    '<h3 class="text-sm font-bold uppercase tracking-[0.05em] text-[var(--muted-foreground)]">Real Interaction Counters</h3>' +
+                    '<div class="grid grid-cols-2 gap-3 text-xs">' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Lessons opened</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.lessonsOpened + '</div></div>' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Formulas viewed</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.formulasViewed + '</div></div>' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Quiz answers</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.quizzesAnswered + '</div></div>' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Print exports</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.exportsDownloaded + '</div></div>' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Share clicks</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.shareClicks + '</div></div>' +
+                      '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Promo uses</div><div class="text-lg font-bold tabular-nums mt-0.5">' + tel.promoRedemptions + '</div></div>' +
+                    '</div>' +
                   '</div>' +
-                  '<p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">Est. payment fees &amp; hosting deducted in Net Profit: <span id="kpi-fees" class="font-mono font-semibold text-[var(--foreground)]">' + formatUsdAsCurrency(m.feeHostingUsd) + ' / mo</span></p>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="grid grid-cols-1 md:grid-cols-2 gap-6">' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 space-y-3">' +
+                  '<h3 class="text-base font-bold tracking-[-0.015em]">Top Studied Subjects</h3>' +
+                  renderTopMapListHtml(tel.subjectHits, 'No study kits or formulas opened yet.') +
+                '</div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 space-y-3">' +
+                  '<h3 class="text-base font-bold tracking-[-0.015em]">Top Languages Used</h3>' +
+                  renderTopMapListHtml(tel.langHits, 'No language visits recorded yet.', function (code) {
+                    var lo = getLanguageObj(code);
+                    return lo.englishName + ' (' + lo.code + ')';
+                  }) +
+                '</div>' +
+              '</div>' +
+
+              '<details class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card">' +
+                '<summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none">' +
+                  '<div>' +
+                    '<div class="text-sm sm:text-base font-bold">Optional What-If Revenue Forecast Calculator</div>' +
+                    '<div class="text-xs text-[var(--muted-foreground)]">Projection only — does not affect any real KPIs above.</div>' +
+                  '</div>' +
+                  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="faq-chevron shrink-0" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>' +
+                '</summary>' +
+                '<div class="px-5 pb-6 pt-4 border-t border-[var(--border)] space-y-5">' +
+                  '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">' +
+                    '<div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Projected trials / mo</div><div id="kpi-trials" class="text-lg font-bold tabular-nums mt-0.5">' + m.monthlyTrials.toLocaleString('en-US') + '</div><div id="kpi-trials-sub" class="text-[var(--muted-foreground)] tabular-nums">' + state.calc.trialPct + '% of visitors</div></div>' +
+                    '<div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Projected Pro / mo</div><div id="kpi-pro" class="text-lg font-bold tabular-nums mt-0.5">' + formatUsdAsCurrency(m.proMoUsd) + '</div><div id="kpi-pro-sub" class="text-[var(--muted-foreground)] tabular-nums">' + m.paidUsers.toLocaleString('en-US') + ' paying users</div></div>' +
+                    '<div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Projected ads / mo</div><div id="kpi-ads" class="text-lg font-bold tabular-nums mt-0.5">' + formatUsdAsCurrency(m.adMoUsd) + '</div><div class="text-[var(--muted-foreground)]">' + (state.adsEnabled ? 'Free-tier ads on' : 'Ads hidden') + '</div></div>' +
+                    '<div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--primary)]"><div class="font-medium text-[var(--primary)]">Est. Net / mo</div><div id="kpi-net" class="text-lg font-bold tabular-nums mt-0.5">' + formatUsdAsCurrency(m.netMoUsd) + '</div><div id="kpi-year" class="text-[var(--muted-foreground)] tabular-nums">' + formatUsdAsCurrency(m.netYrUsd) + ' / yr</div></div>' +
+                  '</div>' +
+                  '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">' +
+                    '<div class="lg:col-span-5 space-y-4">' +
+                      '<div><div class="flex justify-between text-xs mb-1"><label for="sl-visitors" class="font-medium">Monthly visitors</label><span id="lbl-visitors" class="font-mono font-bold tabular-nums">' + state.calc.visitors.toLocaleString('en-US') + '</span></div><input id="sl-visitors" type="range" min="500" max="50000" step="500" value="' + state.calc.visitors + '" data-action="calc-slider" data-field="visitors" class="w-full" /></div>' +
+                      '<div><div class="flex justify-between text-xs mb-1"><label for="sl-trial-pct" class="font-medium">Start 7-day trial (%)</label><span id="lbl-trial-pct" class="font-mono font-bold tabular-nums">' + state.calc.trialPct + '%</span></div><input id="sl-trial-pct" type="range" min="2" max="20" step="1" value="' + state.calc.trialPct + '" data-action="calc-slider" data-field="trialPct" class="w-full" /></div>' +
+                      '<div><div class="flex justify-between text-xs mb-1"><label for="sl-t2p" class="font-medium">Trial → Paid (%)</label><span id="lbl-t2p" class="font-mono font-bold tabular-nums">' + state.calc.trialToPaidPct + '%</span></div><input id="sl-t2p" type="range" min="15" max="65" step="5" value="' + state.calc.trialToPaidPct + '" data-action="calc-slider" data-field="trialToPaidPct" class="w-full" /></div>' +
+                      '<div><div class="flex justify-between text-xs mb-1"><label for="sl-price" class="font-medium">Avg. Pro price</label><span id="lbl-price" class="font-mono font-bold tabular-nums">' + formatUsdAsCurrency(state.calc.avgPriceUsd) + '</span></div><input id="sl-price" type="range" min="3" max="15" step="1" value="' + state.calc.avgPriceUsd + '" data-action="calc-slider" data-field="avgPriceUsd" class="w-full" /></div>' +
+                      '<div><div class="flex justify-between text-xs mb-1"><label for="sl-rpm" class="font-medium">Ad RPM / 1k views</label><span id="lbl-rpm" class="font-mono font-bold tabular-nums">' + formatUsdAsCurrency(state.calc.adRpmUsd) + '</span></div><input id="sl-rpm" type="range" min="0" max="10" step="0.5" value="' + state.calc.adRpmUsd + '" data-action="calc-slider" data-field="adRpmUsd" class="w-full" /></div>' +
+                    '</div>' +
+                    '<div class="lg:col-span-7 space-y-2">' +
+                      '<div id="growth-chart-wrap" class="w-full overflow-x-auto">' + renderGrowthChartSvg(m.proMoUsd, m.adMoUsd) + '</div>' +
+                      '<p class="text-xs text-[var(--muted-foreground)]">Est. fees &amp; hosting deducted: <span id="kpi-fees" class="font-mono font-semibold text-[var(--foreground)]">' + formatUsdAsCurrency(m.feeHostingUsd) + ' / mo</span></p>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</details>' +
+            '</div>'
+          );
+        }
+
+        if (state.ownerTab === 'sales') {
+          var totalSteps = state.launchChecklist.length || 1;
+          var doneSteps = state.launchChecklist.filter(function (item) { return item.done; }).length;
+          var checkRows = state.launchChecklist.map(function (step) {
+            return (
+              '<label class="flex items-start gap-3 py-3 border-t border-[var(--border)] first:border-t-0 cursor-pointer">' +
+                '<input type="checkbox" data-action="toggle-launch-step" data-id="' + escapeHtml(step.id) + '"' + (step.done ? ' checked' : '') + ' class="mt-1 h-4 w-4 shrink-0" />' +
+                '<div class="min-w-0">' +
+                  '<div class="text-sm font-semibold ' + (step.done ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]') + '">' + escapeHtml(step.title) + '</div>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed">' + escapeHtml(step.detail) + '</p>' +
+                '</div>' +
+              '</label>'
+            );
+          }).join('');
+
+          var filtBtn = function (id, lbl) {
+            var on = state.salesFilter === id;
+            return '<button type="button" data-action="set-sales-filter" data-filter="' + id + '" class="btn-press px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ' +
+              (on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]') +
+            '">' + escapeHtml(lbl) + '</button>';
+          };
+
+          return (
+            '<div class="panel-in space-y-6">' +
+              '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5"><div class="text-xs text-[var(--muted-foreground)]">Active 7-Day Trials</div><div class="text-2xl font-bold tabular-nums mt-1 text-[var(--primary)]">' + summary.activeTrials + '</div></div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5"><div class="text-xs text-[var(--muted-foreground)]">Paid Pro</div><div class="text-2xl font-bold tabular-nums mt-1 text-[var(--success)]">' + summary.paidProCount + '</div></div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5"><div class="text-xs text-[var(--muted-foreground)]">Collected Revenue</div><div class="text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(summary.collectedUsd) + '</div></div>' +
+                '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-4 sm:p-5"><div class="text-xs text-[var(--muted-foreground)]">Canceled</div><div class="text-2xl font-bold tabular-nums mt-1">' + summary.canceledCount + '</div></div>' +
+              '</div>' +
+
+              '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">' +
+                '<div class="lg:col-span-8 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                  '<div class="flex flex-wrap items-center justify-between gap-3">' +
+                    '<h3 class="text-lg font-bold tracking-[-0.02em]">Real Trials &amp; Customers</h3>' +
+                    '<button type="button" data-action="owner-export-csv" class="btn-press px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Export CSV</button>' +
+                  '</div>' +
+                  '<div class="flex flex-col sm:flex-row sm:items-center gap-2.5">' +
+                    '<label for="owner-sales-search" class="sr-only">Search trials and customers</label>' +
+                    '<input id="owner-sales-search" type="search" value="' + escapeHtml(state.salesQuery) + '" placeholder="Search by ID, email, plan, method, or promo..." class="flex-1 min-w-0 rounded-lg px-3 py-2 text-xs sm:text-sm" />' +
+                    '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">' +
+                      filtBtn('all', 'All') + filtBtn('trial', 'Active 7d Trials') + filtBtn('pro', 'Paid Pro') + filtBtn('canceled', 'Canceled') +
+                    '</div>' +
+                  '</div>' +
+                  '<div id="owner-sales-list-root">' + renderFilteredSalesRowsHtml() + '</div>' +
+                '</div>' +
+
+                '<div class="lg:col-span-4 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6">' +
+                  '<div class="flex items-center justify-between gap-2 mb-3">' +
+                    '<h3 class="text-base font-bold tracking-[-0.02em]">Launch Checklist</h3>' +
+                    '<span class="text-xs font-semibold tabular-nums tint-primary px-2.5 py-1 rounded-full">' + doneSteps + ' / ' + totalSteps + ' done</span>' +
+                  '</div>' +
+                  '<div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden mb-4">' +
+                    '<div class="h-full bg-[var(--primary)] transition-all duration-200" style="width:' + Math.round((doneSteps / totalSteps) * 100) + '%;"></div>' +
+                  '</div>' +
+                  '<div>' + checkRows + '</div>' +
                 '</div>' +
               '</div>' +
             '</div>'
@@ -8862,194 +9532,306 @@
         }
 
         if (state.ownerTab === 'controls') {
+          var promoRows = (state.promoCodes || []).map(function (p) {
+            return (
+              '<div class="py-2.5 border-t border-[var(--border)] first:border-t-0 flex flex-wrap items-center justify-between gap-2 text-xs">' +
+                '<div class="flex flex-wrap items-center gap-2 min-w-0">' +
+                  '<span class="font-mono font-bold text-sm text-[var(--foreground)]">' + escapeHtml(p.code) + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-full font-semibold tint-primary">' + p.discountPct + '% off</span>' +
+                  '<span class="text-[var(--muted-foreground)] tabular-nums">Used: ' + p.uses + (p.maxUses > 0 ? ' / ' + p.maxUses : ' / ∞') + '</span>' +
+                  '<span class="px-2 py-0.5 rounded-full font-semibold ' + (p.active ? 'tint-success' : 'tint-warning') + '">' + (p.active ? 'Active' : 'Paused') + '</span>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<button type="button" data-action="toggle-promo" data-code="' + escapeHtml(p.code) + '" class="btn-press px-2.5 py-1 rounded-lg font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">' + (p.active ? 'Pause' : 'Activate') + '</button>' +
+                  '<button type="button" data-action="delete-promo" data-code="' + escapeHtml(p.code) + '" class="btn-press px-2.5 py-1 rounded-lg font-medium text-[var(--error)] bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)]">Delete</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
           return (
             '<div class="panel-in grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">' +
-              '<div class="lg:col-span-6 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-5">' +
+              '<form id="owner-pricing-form" class="lg:col-span-7 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
                 '<div>' +
-                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Test paywall &amp; trial states</h3>' +
-                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Preview the exact Live Site experience across all three customer tiers.</p>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Live Plan Pricing &amp; Real Checkout Links</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">USD prices update all 160 currencies live. Optional HTTPS links (Stripe / Razorpay / Lemon Squeezy) appear directly in the upgrade modal.</p>' +
                 '</div>' +
-
-                '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 border-t border-[var(--border)]">' +
-                  '<div>' +
-                    '<div class="text-sm font-semibold">Preview user tier</div>' +
-                    '<div class="text-xs text-[var(--muted-foreground)]">Switch Free, 7-Day Trial, or Paid Pro</div>' +
-                  '</div>' +
-                  '<div class="flex items-center p-1 rounded-lg bg-[var(--content)] border border-[var(--border)] shrink-0 self-start sm:self-auto">' +
-                    '<button type="button" data-action="set-tier" data-tier="free" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'free' ? 'bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]' : 'text-[var(--muted-foreground)]') + '">Free</button>' +
-                    '<button type="button" data-action="set-tier" data-tier="trial" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'trial' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]') + '">7d Trial</button>' +
-                    '<button type="button" data-action="set-tier" data-tier="pro" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'pro' ? 'bg-[var(--success)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]') + '">Paid Pro</button>' +
-                  '</div>' +
+                PLANS.map(function (pl) {
+                  var curUsd = getPlanPriceUsd(pl);
+                  var curLink = (state.paymentLinks && state.paymentLinks[pl.id]) || '';
+                  return (
+                    '<div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">' +
+                      '<div class="sm:col-span-3">' +
+                        '<label for="price-' + pl.id + '" class="block text-xs font-semibold mb-1">' + escapeHtml(pl.name) + ' ($)</label>' +
+                        '<input id="price-' + pl.id + '" name="price_' + pl.id + '" type="number" min="1" max="999" step="0.5" value="' + curUsd + '" class="w-full rounded-lg px-2.5 py-1.5 text-sm font-mono tabular-nums" />' +
+                      '</div>' +
+                      '<div class="sm:col-span-9">' +
+                        '<label for="link-' + pl.id + '" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Checkout URL (optional https://)</label>' +
+                        '<input id="link-' + pl.id + '" name="link_' + pl.id + '" type="url" value="' + escapeHtml(curLink) + '" placeholder="https://buy.stripe.com/..." class="w-full rounded-lg px-2.5 py-1.5 text-xs sm:text-sm" />' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+                '<div class="flex justify-end">' +
+                  '<button type="submit" class="btn-press px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Save Pricing &amp; Links</button>' +
                 '</div>' +
+              '</form>' +
 
-                '<label class="flex items-center justify-between gap-4 py-3 border-t border-[var(--border)] cursor-pointer">' +
-                  '<div>' +
-                    '<div class="text-sm font-semibold">Free-tier ad banner</div>' +
-                    '<div class="text-xs text-[var(--muted-foreground)]">Shown only to Free visitors (auto-hidden on Trial &amp; Pro)</div>' +
-                  '</div>' +
-                  '<input type="checkbox" data-action="toggle-ads"' + (state.adsEnabled ? ' checked' : '') + ' class="h-5 w-5 shrink-0" />' +
-                '</label>' +
-
-                '<div class="flex items-center justify-between gap-4 py-3 border-t border-[var(--border)]">' +
-                  '<div>' +
-                    '<div class="text-sm font-semibold">Free daily run limit</div>' +
-                    '<div class="text-xs text-[var(--muted-foreground)]">Used today: ' + state.runsUsedToday + ' / ' + state.freeDailyLimit + '</div>' +
-                  '</div>' +
-                  '<div class="flex items-center gap-2">' +
-                    '<input id="daily-limit-input" type="number" min="1" max="10" data-action="set-limit" value="' + state.freeDailyLimit + '" class="w-16 rounded-lg px-2 py-1.5 text-sm font-mono tabular-nums" aria-label="Daily free generation limit" />' +
-                    '<button type="button" data-action="reset-runs" class="btn-press px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Reset runs</button>' +
-                  '</div>' +
+              '<div class="lg:col-span-5 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                '<div>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Real Promo Code Manager</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Live codes validated inside checkout with real usage counts.</p>' +
                 '</div>' +
+                '<form id="owner-promo-form" class="grid grid-cols-12 gap-2 items-end">' +
+                  '<div class="col-span-5">' +
+                    '<label for="new-promo-code" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Code</label>' +
+                    '<input id="new-promo-code" name="code" type="text" required minlength="3" maxlength="20" placeholder="EXAM30" class="w-full rounded-lg px-2.5 py-1.5 text-xs sm:text-sm uppercase font-mono" />' +
+                  '</div>' +
+                  '<div class="col-span-3">' +
+                    '<label for="new-promo-pct" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">% off</label>' +
+                    '<input id="new-promo-pct" name="pct" type="number" min="5" max="90" value="25" required class="w-full rounded-lg px-2 py-1.5 text-xs sm:text-sm font-mono tabular-nums" />' +
+                  '</div>' +
+                  '<div class="col-span-4">' +
+                    '<label for="new-promo-max" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Max (0=∞)</label>' +
+                    '<input id="new-promo-max" name="maxUses" type="number" min="0" max="100000" value="0" class="w-full rounded-lg px-2 py-1.5 text-xs sm:text-sm font-mono tabular-nums" />' +
+                  '</div>' +
+                  '<button type="submit" class="col-span-12 btn-press px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Add Promo Code</button>' +
+                '</form>' +
+                '<div>' + (promoRows || '<p class="text-xs text-[var(--muted-foreground)] py-2">No promo codes yet.</p>') + '</div>' +
               '</div>' +
 
               '<div class="lg:col-span-6 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
                 '<div>' +
-                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Customize site branding</h3>' +
-                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Live-updates the public site without touching code.</p>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Site Branding &amp; Announcement Banner</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Live-updates the public site instantly.</p>' +
                 '</div>' +
                 '<div>' +
                   '<label for="owner-brand-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1.5">Brand name</label>' +
                   '<input id="owner-brand-input" type="text" data-action="edit-brand" data-field="brandName" value="' + escapeHtml(state.brandName) + '" class="w-full rounded-lg px-3 py-2 text-sm" />' +
                 '</div>' +
                 '<div>' +
-                  '<label for="owner-headline-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1.5">Hero headline</label>' +
+                  '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+                    '<label for="owner-headline-input" class="block text-xs font-medium text-[var(--muted-foreground)]">Hero headline</label>' +
+                    '<button type="button" data-action="reset-headline" class="text-xs text-[var(--link)] hover:underline">Reset default</button>' +
+                  '</div>' +
                   '<textarea id="owner-headline-input" rows="2" data-action="edit-brand" data-field="heroHeadline" class="w-full rounded-lg px-3 py-2 text-sm resize-y">' + escapeHtml(state.heroHeadline) + '</textarea>' +
                 '</div>' +
-                '<div class="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">' +
-                  '<span class="text-xs text-[var(--muted-foreground)]">Restore default samples, sales, and settings</span>' +
-                  (state.confirmReset
-                    ? '<div class="flex items-center gap-2">' +
-                        '<button type="button" data-action="confirm-reset-yes" class="btn-press px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--error)] text-[var(--primary-foreground)]">Confirm Reset</button>' +
-                        '<button type="button" data-action="confirm-reset-cancel" class="btn-press px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)]">Cancel</button>' +
-                      '</div>'
-                    : '<button type="button" data-action="confirm-reset-ask" class="btn-press px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)]">Reset Demo Data</button>') +
+                '<div class="pt-3 border-t border-[var(--border)] space-y-2.5">' +
+                  '<label class="flex items-center justify-between gap-3 cursor-pointer">' +
+                    '<span class="text-sm font-semibold">Show site-wide announcement bar</span>' +
+                    '<input type="checkbox" data-action="toggle-announcement"' + (state.announcementEnabled ? ' checked' : '') + ' class="h-4 w-4 shrink-0" />' +
+                  '</label>' +
+                  '<input id="owner-announcement-input" type="text" data-action="edit-announcement" value="' + escapeHtml(state.announcementText) + '" placeholder="e.g. Finals Week Special: Use PASS20 for 20% off after your free week!" class="w-full rounded-lg px-3 py-2 text-xs sm:text-sm" />' +
                 '</div>' +
               '</div>' +
 
-              '<div class="lg:col-span-12 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-5">' +
-                '<div class="space-y-1.5">' +
-                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Owner Access &amp; Security Controls</h3>' +
-                  '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Hidden triggers: press <kbd class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono">Ctrl+Shift+O</kbd> (or <kbd class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono">⌘+Shift+O</kbd>) or triple-click the logo. This console auto-locks on exit, reload, 5 minutes idle, or 60 seconds in a background tab.</p>' +
+              '<div class="lg:col-span-6 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                '<div>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Paywall, Ads &amp; Tier Controls</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Inspect and manage the customer experience across all three tiers.</p>' +
                 '</div>' +
-
-                '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">' +
-                  '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">CSP Locked</div><div class="text-[var(--muted-foreground)] mt-0.5">Strict policy blocks external data exfiltration &amp; rogue scripts.</div></div>' +
-                  '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Salted SHA-256</div><div class="text-[var(--muted-foreground)] mt-0.5">2,000-round key stretching + constant-time verify; no plaintext code.</div></div>' +
-                  '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Brute-Force Lockout</div><div class="text-[var(--muted-foreground)] mt-0.5">5 failed attempts trigger exponential cooldown across reloads.</div></div>' +
-                  '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Hardened Storage</div><div class="text-[var(--muted-foreground)] mt-0.5">Prototype-pollution stripping, HTML escaping &amp; auth-gated actions.</div></div>' +
+                '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 border-t border-[var(--border)]">' +
+                  '<div><div class="text-sm font-semibold">Preview user tier</div><div class="text-xs text-[var(--muted-foreground)]">Switch Free, 7-Day Trial, or Paid Pro</div></div>' +
+                  '<div class="flex items-center p-1 rounded-lg bg-[var(--content)] border border-[var(--border)] shrink-0 self-start sm:self-auto">' +
+                    '<button type="button" data-action="set-tier" data-tier="free" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'free' ? 'bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]' : 'text-[var(--muted-foreground)]') + '">Free</button>' +
+                    '<button type="button" data-action="set-tier" data-tier="trial" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'trial' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]') + '">7d Trial</button>' +
+                    '<button type="button" data-action="set-tier" data-tier="pro" class="px-2.5 py-1 rounded-md text-xs font-semibold ' + (state.tier === 'pro' ? 'bg-[var(--success)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]') + '">Paid Pro</button>' +
+                  '</div>' +
                 '</div>' +
+                '<label class="flex items-center justify-between gap-4 py-3 border-t border-[var(--border)] cursor-pointer">' +
+                  '<div><div class="text-sm font-semibold">Free-tier ad banner</div><div class="text-xs text-[var(--muted-foreground)]">Shown only to Free visitors (auto-hidden on Trial &amp; Pro)</div></div>' +
+                  '<input type="checkbox" data-action="toggle-ads"' + (state.adsEnabled ? ' checked' : '') + ' class="h-5 w-5 shrink-0" />' +
+                '</label>' +
+                '<div class="flex items-center justify-between gap-4 py-3 border-t border-[var(--border)]">' +
+                  '<div><div class="text-sm font-semibold">Free daily run limit</div><div class="text-xs text-[var(--muted-foreground)]">Used today: ' + state.runsUsedToday + ' / ' + state.freeDailyLimit + '</div></div>' +
+                  '<div class="flex items-center gap-2">' +
+                    '<input id="daily-limit-input" type="number" min="1" max="10" data-action="set-limit" value="' + state.freeDailyLimit + '" class="w-16 rounded-lg px-2 py-1.5 text-sm font-mono tabular-nums" aria-label="Daily free generation limit" />' +
+                    '<button type="button" data-action="reset-runs" class="btn-press px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Reset runs</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }
 
-                '<form id="change-pin-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end pt-2 border-t border-[var(--border)]">' +
-                  '<div>' +
-                    '<label for="current-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Current passcode</label>' +
-                    '<input id="current-pin-input" name="currentPin" type="password" autocomplete="current-password" required placeholder="Current passcode" class="w-full rounded-lg px-3 py-2 text-sm" />' +
+        if (state.ownerTab === 'content') {
+          var vaultSubjOpts = SUBJECTS.slice(1).map(function (sj) {
+            return '<option value="' + escapeHtml(sj) + '">' + escapeHtml(sj) + '</option>';
+          }).join('');
+          var currSubjOpts = WORLD_CURRICULUM.map(function (sub) {
+            return '<option value="' + escapeHtml(sub.id) + '">' + escapeHtml(sub.name) + '</option>';
+          }).join('');
+          var firstChapters = WORLD_CURRICULUM[0].chapters.map(function (ch) {
+            return '<option value="' + escapeHtml(ch.id) + '">' + escapeHtml(ch.title) + '</option>';
+          }).join('');
+
+          var customFormulaRows = (state.customFormulas || []).map(function (f) {
+            return '<div class="py-2.5 border-t border-[var(--border)] first:border-t-0 flex items-center justify-between gap-2 text-xs">' +
+              '<div class="min-w-0"><div class="font-bold truncate">' + escapeHtml(f.title) + ' <span class="font-normal text-[var(--muted-foreground)]">(' + escapeHtml(f.subject) + ')</span></div><div class="font-mono text-[var(--muted-foreground)] truncate">' + escapeHtml(f.formula) + '</div></div>' +
+              '<button type="button" data-action="delete-custom-formula" data-id="' + escapeHtml(f.id) + '" class="btn-press px-2.5 py-1 rounded-lg font-medium text-[var(--error)] bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)] shrink-0">Delete</button>' +
+            '</div>';
+          }).join('');
+
+          var customLessonRows = (state.customLessons || []).map(function (l) {
+            var sObj = findCurriculumSubject(l.subjectId);
+            return '<div class="py-2.5 border-t border-[var(--border)] first:border-t-0 flex items-center justify-between gap-2 text-xs">' +
+              '<div class="min-w-0"><div class="font-bold truncate">' + escapeHtml(l.title) + '</div><div class="text-[var(--muted-foreground)] truncate">' + escapeHtml(sObj ? sObj.name : l.subjectId) + ' · ' + escapeHtml(l.summary) + '</div></div>' +
+              '<button type="button" data-action="delete-custom-lesson" data-id="' + escapeHtml(l.id) + '" class="btn-press px-2.5 py-1 rounded-lg font-medium text-[var(--error)] bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)] shrink-0">Delete</button>' +
+            '</div>';
+          }).join('');
+
+          return (
+            '<div class="panel-in grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">' +
+              '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                '<div>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Add Custom Formula &amp; Derivation</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Published immediately to the Formula Vault (' + getAllFormulas().length + ' total) — strictly gated to Paid Pro &amp; 7-Day Free Trial.</p>' +
+                '</div>' +
+                '<form id="owner-formula-form" class="space-y-3">' +
+                  '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                    '<div><label for="cf-subject" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Subject</label><select id="cf-subject" name="subject" class="w-full rounded-lg px-2.5 py-2 text-sm">' + vaultSubjOpts + '</select></div>' +
+                    '<div><label for="cf-title" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Title</label><input id="cf-title" name="title" type="text" required placeholder="e.g. Momentum Impulse Theorem" class="w-full rounded-lg px-3 py-2 text-sm" /></div>' +
                   '</div>' +
-                  '<div>' +
-                    '<label for="new-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">New passcode (8+ chars, letter &amp; digit)</label>' +
-                    '<input id="new-pin-input" name="newPin" type="password" minlength="8" autocomplete="new-password" required placeholder="New strong passcode" class="w-full rounded-lg px-3 py-2 text-sm" />' +
+                  '<div><label for="cf-formula" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Formula expression</label><input id="cf-formula" name="formula" type="text" required placeholder="e.g. J = FΔt = Δp" class="w-full rounded-lg px-3 py-2 text-sm font-mono" /></div>' +
+                  '<div><label for="cf-vars" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Variables (one per line: sym: description)</label><textarea id="cf-vars" name="variables" rows="2" placeholder="J: Impulse (N·s)&#10;Δp: Change in momentum" class="w-full rounded-lg px-3 py-2 text-xs resize-y"></textarea></div>' +
+                  '<div><label for="cf-steps" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Derivation steps (one per line)</label><textarea id="cf-steps" name="derivation" rows="2" required placeholder="Start from Newton second law F = ma&#10;Multiply both sides by Δt" class="w-full rounded-lg px-3 py-2 text-xs resize-y"></textarea></div>' +
+                  '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                    '<div><label for="cf-example" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Worked example</label><input id="cf-example" name="example" type="text" placeholder="10 N for 3 s gives J = 30 N·s" class="w-full rounded-lg px-3 py-2 text-xs" /></div>' +
+                    '<div><label for="cf-trap" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Exam trap</label><input id="cf-trap" name="examTrap" type="text" placeholder="Keep force &amp; velocity signed" class="w-full rounded-lg px-3 py-2 text-xs" /></div>' +
                   '</div>' +
-                  '<div>' +
-                    '<label for="confirm-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Confirm passcode</label>' +
-                    '<input id="confirm-pin-input" name="confirmPin" type="password" minlength="8" autocomplete="new-password" required placeholder="Confirm passcode" class="w-full rounded-lg px-3 py-2 text-sm" />' +
-                  '</div>' +
-                  '<button type="submit" class="btn-press px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Update Passcode</button>' +
+                  '<button type="submit" class="btn-press w-full px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Publish Formula</button>' +
                 '</form>' +
+                '<div class="pt-3 border-t border-[var(--border)]">' +
+                  '<div class="text-xs font-semibold uppercase tracking-[0.05em] text-[var(--muted-foreground)] mb-2">Custom Formulas (' + state.customFormulas.length + ')</div>' +
+                  (customFormulaRows || '<p class="text-xs text-[var(--muted-foreground)]">No custom formulas added yet.</p>') +
+                '</div>' +
+              '</div>' +
 
-                '<div class="rounded-xl bg-[var(--content)] border border-[var(--border)] p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">' +
-                  '<strong class="text-[var(--foreground)]">Required before going live with real money:</strong> Any purely browser-only app can still be inspected in DevTools. Before accepting live payments, add server-side Authentication (lock Owner routes strictly to your verified email), Firestore/DB Security Rules, server-side payment webhook verification, rate limiting, and keep all API/secret keys strictly on your backend.' +
+              '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                '<div>' +
+                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Add Custom Curriculum Lesson</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Published immediately inside Subjects &amp; Chapters (' + getCurriculumStats().lessons + ' lessons total) with 1-click study kits.</p>' +
+                '</div>' +
+                '<form id="owner-lesson-form" class="space-y-3">' +
+                  '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+                    '<div><label for="cl-subject" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">World Subject</label><select id="cl-subject" name="subjectId" data-action="studio-subject-change" class="w-full rounded-lg px-2.5 py-2 text-sm">' + currSubjOpts + '</select></div>' +
+                    '<div><label for="cl-chapter" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Chapter</label><select id="cl-chapter" name="chapterId" class="w-full rounded-lg px-2.5 py-2 text-sm">' + firstChapters + '</select></div>' +
+                  '</div>' +
+                  '<div><label for="cl-title" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Lesson title</label><input id="cl-title" name="title" type="text" required placeholder="e.g. Angular Momentum &amp; Spin" class="w-full rounded-lg px-3 py-2 text-sm" /></div>' +
+                  '<div><label for="cl-summary" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Core summary</label><textarea id="cl-summary" name="summary" rows="2" required placeholder="Explain the main concept clearly in 1–2 lines..." class="w-full rounded-lg px-3 py-2 text-xs resize-y"></textarea></div>' +
+                  '<div><label for="cl-example" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Example / how it works</label><input id="cl-example" name="example" type="text" placeholder="Ice skater spins faster by pulling arms inward." class="w-full rounded-lg px-3 py-2 text-xs" /></div>' +
+                  '<div><label for="cl-tip" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Exam tip</label><input id="cl-tip" name="tip" type="text" placeholder="No external torque means total angular momentum stays constant." class="w-full rounded-lg px-3 py-2 text-xs" /></div>' +
+                  '<button type="submit" class="btn-press w-full px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Publish Lesson</button>' +
+                '</form>' +
+                '<div class="pt-3 border-t border-[var(--border)]">' +
+                  '<div class="text-xs font-semibold uppercase tracking-[0.05em] text-[var(--muted-foreground)] mb-2">Custom Lessons (' + state.customLessons.length + ')</div>' +
+                  (customLessonRows || '<p class="text-xs text-[var(--muted-foreground)]">No custom lessons added yet.</p>') +
                 '</div>' +
               '</div>' +
             '</div>'
           );
         }
 
-        // sales tab
-        var collectedUsd = 0;
-        var trialCount = 0;
-        for (var s = 0; s < state.sales.length; s += 1) {
-          collectedUsd += Number(state.sales[s].usdValue) || 0;
-          if (state.sales[s].type === '7-Day Trial') trialCount += 1;
-        }
-
-        var salesRows = state.sales.map(function (sale) {
-          var isTrial = sale.type === '7-Day Trial';
+        // security tab (Passcode, JSON Backup/Restore, Audit Log, Safe Resets)
+        var auditRows = (state.auditLog || []).slice(0, 30).map(function (entry) {
           return (
-            '<div class="py-3.5 border-t border-[var(--border)] first:border-t-0 flex items-start justify-between gap-3">' +
+            '<div class="py-2.5 border-t border-[var(--border)] first:border-t-0 flex flex-wrap items-baseline justify-between gap-2 text-xs">' +
               '<div class="min-w-0">' +
-                '<div class="flex flex-wrap items-center gap-2">' +
-                  '<span class="font-mono text-xs font-semibold text-[var(--foreground)]">' + escapeHtml(sale.id) + '</span>' +
-                  '<span class="text-sm font-semibold">' + escapeHtml(sale.planName) + '</span>' +
-                  '<span class="text-xs px-2 py-0.5 rounded-full ' + (isTrial ? 'tint-primary' : 'tint-success') + '">' + escapeHtml(sale.type) + '</span>' +
-                '</div>' +
-                '<p class="text-xs text-[var(--muted-foreground)] mt-1">' + escapeHtml(sale.email) + ' · ' + escapeHtml(sale.method) + ' · ' + escapeHtml(sale.createdAt) + '</p>' +
+                '<span class="font-semibold text-[var(--foreground)]">' + escapeHtml(entry.action) + '</span>' +
+                (entry.detail ? ' <span class="text-[var(--muted-foreground)]">— ' + escapeHtml(entry.detail) + '</span>' : '') +
               '</div>' +
-              '<div class="text-right shrink-0">' +
-                '<div class="text-base font-bold tabular-nums">' + (isTrial ? formatZero() : formatUsdAsCurrency(sale.usdValue)) + '</div>' +
-                (isTrial ? '<div class="text-xs text-[var(--muted-foreground)] tabular-nums">then ' + formatUsdAsCurrency(sale.afterTrialUsd) + '</div>' : '') +
-              '</div>' +
+              '<span class="font-mono text-[var(--muted-foreground)] shrink-0">' + escapeHtml(formatShortDateTime(entry.at)) + '</span>' +
             '</div>'
-          );
-        }).join('');
-
-        var totalSteps = state.launchChecklist.length || 1;
-        var doneSteps = state.launchChecklist.filter(function (item) { return item.done; }).length;
-        var checkRows = state.launchChecklist.map(function (step) {
-          return (
-            '<label class="flex items-start gap-3 py-3 border-t border-[var(--border)] first:border-t-0 cursor-pointer">' +
-              '<input type="checkbox" data-action="toggle-launch-step" data-id="' + escapeHtml(step.id) + '"' + (step.done ? ' checked' : '') + ' class="mt-1 h-4 w-4 shrink-0" />' +
-              '<div class="min-w-0">' +
-                '<div class="text-sm font-semibold ' + (step.done ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]') + '">' + escapeHtml(step.title) + '</div>' +
-                '<p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed">' + escapeHtml(step.detail) + '</p>' +
-              '</div>' +
-            '</label>'
           );
         }).join('');
 
         return (
           '<div class="panel-in space-y-6">' +
-            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">' +
-              '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5">' +
-                '<div class="text-xs text-[var(--muted-foreground)]">Collected demo revenue</div>' +
-                '<div class="text-2xl font-bold tabular-nums mt-1">' + formatUsdAsCurrency(collectedUsd) + '</div>' +
+            '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-5">' +
+              '<div class="space-y-1.5">' +
+                '<h3 class="text-lg font-bold tracking-[-0.02em]">Owner Access &amp; Security Controls</h3>' +
+                '<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">Hidden triggers: press <kbd class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono">Ctrl+Shift+O</kbd> (or <kbd class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono">⌘+Shift+O</kbd>) or triple-click the logo. Auto-locks on exit, reload, 5 minutes idle, or 60 seconds in a background tab.</p>' +
               '</div>' +
-              '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5">' +
-                '<div class="text-xs text-[var(--muted-foreground)]">Active 7-day trials</div>' +
-                '<div class="text-2xl font-bold tabular-nums mt-1">' + trialCount + '</div>' +
+              '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">' +
+                '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">CSP Locked</div><div class="text-[var(--muted-foreground)] mt-0.5">Strict policy blocks external data exfiltration &amp; rogue scripts.</div></div>' +
+                '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Salted SHA-256</div><div class="text-[var(--muted-foreground)] mt-0.5">2,000-round key stretching + constant-time verify; no plaintext code.</div></div>' +
+                '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Brute-Force Lockout</div><div class="text-[var(--muted-foreground)] mt-0.5">5 failed attempts trigger exponential cooldown across reloads.</div></div>' +
+                '<div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]"><div class="font-semibold text-[var(--success)]">Hardened Storage</div><div class="text-[var(--muted-foreground)] mt-0.5">Prototype-pollution stripping, HTML escaping &amp; auth-gated actions.</div></div>' +
               '</div>' +
-              '<div class="rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5">' +
-                '<div class="text-xs text-[var(--muted-foreground)]">Current preview tier</div>' +
-                '<div class="text-2xl font-bold mt-1">' + (state.tier === 'trial' ? '7d Trial' : state.tier === 'pro' ? 'Paid Pro' : 'Free') + '</div>' +
-              '</div>' +
+              '<form id="change-pin-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end pt-2 border-t border-[var(--border)]">' +
+                '<div><label for="current-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Current passcode</label><input id="current-pin-input" name="currentPin" type="password" autocomplete="current-password" required placeholder="Current passcode" class="w-full rounded-lg px-3 py-2 text-sm" /></div>' +
+                '<div><label for="new-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">New passcode (8+ chars, letter &amp; digit)</label><input id="new-pin-input" name="newPin" type="password" minlength="8" autocomplete="new-password" required placeholder="New strong passcode" class="w-full rounded-lg px-3 py-2 text-sm" /></div>' +
+                '<div><label for="confirm-pin-input" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Confirm passcode</label><input id="confirm-pin-input" name="confirmPin" type="password" minlength="8" autocomplete="new-password" required placeholder="Confirm passcode" class="w-full rounded-lg px-3 py-2 text-sm" /></div>' +
+                '<button type="submit" class="btn-press px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Update Passcode</button>' +
+              '</form>' +
             '</div>' +
 
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">' +
-              '<div class="lg:col-span-7 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6">' +
-                '<h3 class="text-lg font-bold tracking-[-0.02em] mb-2">Automated trial &amp; Pro log</h3>' +
-                (salesRows || '<p class="text-sm text-[var(--muted-foreground)] py-4">Start a demo 7-day trial on the Live Site to see it logged here.</p>') +
+              '<div class="lg:col-span-5 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-4">' +
+                '<div>' +
+                  '<h3 class="text-base font-bold tracking-[-0.02em]">Real Backup, Restore &amp; Data Resets</h3>' +
+                  '<p class="text-xs text-[var(--muted-foreground)] mt-0.5">Export excludes your passcode hash &amp; salt for safety.</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap gap-2">' +
+                  '<button type="button" data-action="owner-export-backup" class="btn-press px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Export Backup (.json)</button>' +
+                  '<label class="btn-press px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">' +
+                    'Import Backup (.json)' +
+                    '<input id="owner-import-file" type="file" accept="application/json,.json" data-action="owner-import-backup" class="sr-only" />' +
+                  '</label>' +
+                '</div>' +
+                '<div class="pt-3 border-t border-[var(--border)] space-y-3">' +
+                  '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                    '<span class="text-xs text-[var(--muted-foreground)]">Clear real metrics &amp; sales back to 0</span>' +
+                    (state.confirmClearMetrics
+                      ? '<div class="flex items-center gap-1.5">' +
+                          '<button type="button" data-action="confirm-clear-metrics-yes" class="btn-press px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--error)] text-[var(--primary-foreground)]">Confirm Clear</button>' +
+                          '<button type="button" data-action="confirm-clear-metrics-cancel" class="btn-press px-3 py-1 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)]">Cancel</button>' +
+                        '</div>'
+                      : '<button type="button" data-action="confirm-clear-metrics-ask" class="btn-press px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--warning)]">Clear Metrics</button>') +
+                  '</div>' +
+                  '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                    '<span class="text-xs text-[var(--muted-foreground)]">Factory reset all settings &amp; content</span>' +
+                    (state.confirmReset
+                      ? '<div class="flex items-center gap-1.5">' +
+                          '<button type="button" data-action="confirm-reset-yes" class="btn-press px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--error)] text-[var(--primary-foreground)]">Confirm Reset</button>' +
+                          '<button type="button" data-action="confirm-reset-cancel" class="btn-press px-3 py-1 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)]">Cancel</button>' +
+                        '</div>'
+                      : '<button type="button" data-action="confirm-reset-ask" class="btn-press px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--error)]">Factory Reset</button>') +
+                  '</div>' +
+                '</div>' +
               '</div>' +
 
-              '<div class="lg:col-span-5 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6">' +
-                '<div class="flex items-center justify-between gap-2 mb-3">' +
-                  '<h3 class="text-lg font-bold tracking-[-0.02em]">Private launch checklist</h3>' +
-                  '<span class="text-xs font-semibold tabular-nums tint-primary px-2.5 py-1 rounded-full">' + doneSteps + ' / ' + totalSteps + ' done</span>' +
+              '<div class="lg:col-span-7 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] shadow-card p-5 sm:p-6 space-y-3">' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<h3 class="text-base font-bold tracking-[-0.02em]">Real Owner Audit Log</h3>' +
+                  '<span class="text-xs text-[var(--muted-foreground)] tabular-nums">' + state.auditLog.length + ' events</span>' +
                 '</div>' +
-                '<div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden mb-4">' +
-                  '<div class="h-full bg-[var(--primary)] transition-all duration-200" style="width:' + Math.round((doneSteps / totalSteps) * 100) + '%;"></div>' +
+                '<div class="max-h-72 overflow-y-auto pr-1">' +
+                  (auditRows || '<p class="text-xs text-[var(--muted-foreground)] py-3">Security and admin actions appear here automatically.</p>') +
                 '</div>' +
-                '<div>' + checkRows + '</div>' +
               '</div>' +
+            '</div>' +
+
+            '<div class="rounded-xl bg-[var(--content)] border border-[var(--border)] p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">' +
+              '<strong class="text-[var(--foreground)]">Cross-device cloud note:</strong> Real stats, trials, pricing, promos, and custom content persist immediately inside this browser. To sync live across every visitor’s phone and accept automated real-money payments globally, connect server-side Auth, a cloud database (e.g., Firestore), and payment webhook verification.' +
             '</div>' +
           '</div>'
         );
       }
 
       function renderOwnerView() {
+        var summary = getSalesSummary();
         return (
           '<main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">' +
             '<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">' +
-              '<div>' +
+              '<div class="space-y-2">' +
                 '<div class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">Private Console · Hidden From Public Site</div>' +
-                '<h2 class="text-3xl font-bold tracking-[-0.03em] mt-1">Owner View</h2>' +
+                '<h2 class="text-3xl font-bold tracking-[-0.03em]">Owner Console</h2>' +
+                '<div class="flex flex-wrap items-center gap-2 text-xs">' +
+                  '<span class="px-2.5 py-1 rounded-full font-semibold tint-primary tabular-nums">Active 7d Trials: ' + summary.activeTrials + '</span>' +
+                  '<span class="px-2.5 py-1 rounded-full font-semibold tint-success tabular-nums">Paid Pro: ' + summary.paidProCount + '</span>' +
+                  '<span class="px-2.5 py-1 rounded-full font-semibold bg-[var(--content)] border border-[var(--border)] tabular-nums">Real Revenue: ' + formatUsdAsCurrency(summary.collectedUsd) + '</span>' +
+                '</div>' +
               '</div>' +
               '<button type="button" data-action="lock-owner" class="btn-press self-start sm:self-auto px-4 py-2 rounded-lg text-sm font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--error)]">Lock &amp; Exit</button>' +
             '</div>' +
@@ -9067,7 +9849,8 @@
       function renderUpgradeModal() {
         if (!state.upgradeOpen) return '';
         var selectedPlan = getPlan(state.selectedPlanId);
-        var mult = state.promoApplied ? 0.8 : 1;
+        var mult = state.appliedPromoPct > 0 ? (1 - state.appliedPromoPct / 100) : 1;
+        var checkoutUrl = (state.paymentLinks && isValidHttpsUrl(state.paymentLinks[selectedPlan.id])) ? state.paymentLinks[selectedPlan.id] : '';
 
         var inner = '';
         if (state.upgradeReceipt) {
@@ -9077,7 +9860,7 @@
               '<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tint-success">7-Day Free Trial Active</div>' +
               '<div>' +
                 '<h3 class="text-xl font-bold tracking-[-0.02em]">Full Pro unlocked — ' + formatZero() + ' charged today</h3>' +
-                '<p class="text-sm text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Confirmation <strong class="text-[var(--foreground)] font-mono">' + escapeHtml(rc.id) + '</strong> is ready. All ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited study kits, printable exports, and 60s Timed Exam Mode are now unlocked — ad-free.</p>' +
+                '<p class="text-sm text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Confirmation <strong class="text-[var(--foreground)] font-mono">' + escapeHtml(rc.id) + '</strong> is ready. All ' + getAllFormulas().length + ' formulas, step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited study kits, printable exports, and 60s Timed Exam Mode are now unlocked — ad-free.</p>' +
               '</div>' +
               '<div class="flex pt-2">' +
                 '<button type="button" data-action="close-upgrade" class="btn-press w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Start Mastering Notes →</button>' +
@@ -9114,7 +9897,7 @@
                   '</div>' +
                   '<div class="text-xs leading-snug">' +
                     '<div class="font-bold text-[var(--foreground)]">Today — Full Pro unlocked (' + formatZero() + ')</div>' +
-                    '<div class="text-[var(--muted-foreground)] mt-0.5">All ' + FORMULA_VAULT.length + ' formulas, step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited kits &amp; ad-free mode.</div>' +
+                    '<div class="text-[var(--muted-foreground)] mt-0.5">All ' + getAllFormulas().length + ' formulas, step-by-step derivations, note formula detection, ' + SOLVER_COUNT + ' live solvers, unlimited kits &amp; ad-free mode.</div>' +
                   '</div>' +
                 '</div>' +
                 '<div class="flex items-start gap-3">' +
@@ -9142,11 +9925,11 @@
 
               '<form id="promo-form" class="flex gap-2">' +
                 '<label for="promo-input" class="sr-only">Promo code</label>' +
-                '<input id="promo-input" type="text" value="' + escapeHtml(state.promoInput) + '" placeholder="Promo code (optional: PASS20)" class="flex-1 min-w-0 rounded-lg px-3 py-2 text-sm uppercase" />' +
+                '<input id="promo-input" type="text" value="' + escapeHtml(state.promoInput) + '" placeholder="Promo code (optional)" class="flex-1 min-w-0 rounded-lg px-3 py-2 text-sm uppercase" />' +
                 '<button type="submit" class="btn-press px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Apply</button>' +
               '</form>' +
               (state.promoError ? '<p class="text-xs text-[var(--error)] -mt-2">' + escapeHtml(state.promoError) + '</p>' : '') +
-              (state.promoApplied ? '<p class="text-xs text-[var(--success)] font-medium -mt-2">PASS20 applied — 20% off after your free week!</p>' : '') +
+              (state.appliedPromoPct > 0 ? '<p class="text-xs text-[var(--success)] font-medium -mt-2">' + escapeHtml(state.appliedPromoCode) + ' applied — ' + state.appliedPromoPct + '% off after your free week!</p>' : '') +
 
               '<form id="upgrade-form" class="space-y-3 pt-2 border-t border-[var(--border)]">' +
                 '<div>' +
@@ -9162,7 +9945,10 @@
                   '</div>' +
                 '</fieldset>' +
                 '<button type="submit" id="complete-upgrade-btn" class="btn-press cta-glow w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Claim 7 Days Free · ' + formatZero() + ' Today</button>' +
-                '<p class="text-xs text-center text-[var(--muted-foreground)]">Interactive demo — no real charge is made.</p>' +
+                (checkoutUrl
+                  ? '<a href="' + escapeHtml(checkoutUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-press block w-full text-center px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--link)] hover:border-[var(--primary)]">Pay / Subscribe via Checkout Link ↗</a>'
+                  : '') +
+                '<p class="text-xs text-center text-[var(--muted-foreground)]">7-day free trial starts immediately — ' + formatZero() + ' due today.</p>' +
               '</form>' +
             '</div>'
           );
@@ -9662,6 +10448,7 @@
           if (action === 'study-any-topic') {
             builtTitle = sanitizeText(el.getAttribute('data-topic') || state.curriculumQuery || 'Study Topic', 100);
             builtNotes = buildNotesFromAnyTopic(builtTitle);
+            recordTelemetry('kit', { subject: 'Custom Topic' });
           } else {
             var sObj = findCurriculumSubject(el.getAttribute('data-subject'));
             if (!sObj) return;
@@ -9671,6 +10458,8 @@
               if (sObj.chapters[ci].id === chId) { chObj = sObj.chapters[ci]; break; }
             }
             if (!chObj) return;
+            recordTelemetry('lesson', { subject: sObj.name });
+            recordTelemetry('kit', { subject: sObj.name });
             if (action === 'study-chapter') {
               builtTitle = sObj.name + ' — ' + chObj.title;
               builtNotes = buildNotesFromChapter(sObj, chObj);
@@ -9748,6 +10537,7 @@
             openUpgradeModal('Printable formula & derivation sheets are free during your 7-day Pro trial.');
             return;
           }
+          recordTelemetry('export');
           downloadHtmlSafe(ef.id + '-derivation.html', buildFormulaPrintableHtml(ef), 'Downloaded printable derivation sheet');
         } else if (action === 'formula-to-kit') {
           if (!hasProAccess()) {
@@ -9775,6 +10565,7 @@
           state.quizAnswers = {};
           state.workspaceMode = 'notes';
           state.outputTab = 'cards';
+          recordTelemetry('kit', { subject: kf.subject });
           flushPersist();
           renderWorkspaceShellChange();
           var hcEl = document.getElementById('hero-counts-root');
@@ -9798,10 +10589,128 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (action === 'set-owner-tab') {
           if (!isOwnerAuthorized()) return;
-          state.ownerTab = ['calculator', 'controls', 'sales'].indexOf(el.getAttribute('data-tab')) >= 0 ? el.getAttribute('data-tab') : 'calculator';
+          state.ownerTab = ['overview', 'sales', 'controls', 'content', 'security'].indexOf(el.getAttribute('data-tab')) >= 0 ? el.getAttribute('data-tab') : 'overview';
           state.confirmReset = false;
+          state.confirmClearMetrics = false;
           schedulePersist();
           renderOwnerTabsAndBody();
+        } else if (action === 'set-sales-filter') {
+          if (!isOwnerAuthorized()) return;
+          var nextFilt = el.getAttribute('data-filter');
+          state.salesFilter = ['all', 'trial', 'pro', 'canceled'].indexOf(nextFilt) >= 0 ? nextFilt : 'all';
+          renderOwnerTabsAndBody();
+        } else if (action === 'convert-sale' || action === 'cancel-sale' || action === 'delete-sale') {
+          if (!isOwnerAuthorized()) return;
+          var saleId = el.getAttribute('data-id');
+          var sIdx = -1;
+          for (var si = 0; si < state.sales.length; si += 1) {
+            if (state.sales[si].id === saleId) { sIdx = si; break; }
+          }
+          if (sIdx < 0) return;
+          var row = state.sales[sIdx];
+          if (action === 'convert-sale') {
+            row.type = 'Paid Pro';
+            row.status = 'converted';
+            row.usdValue = row.afterTrialUsd || row.usdValue || 5;
+            recordTelemetry('revenue', { usd: row.usdValue });
+            recordAudit('Converted to Paid Pro', row.id + ' · ' + row.email + ' ($' + row.usdValue + ')');
+            showToast(row.id + ' marked as Paid Pro');
+          } else if (action === 'cancel-sale') {
+            row.status = 'canceled';
+            recordAudit('Canceled customer', row.id + ' · ' + row.email);
+            showToast(row.id + ' marked canceled');
+          } else {
+            state.sales.splice(sIdx, 1);
+            recordAudit('Deleted record', row.id + ' · ' + row.email);
+            showToast('Deleted ' + row.id);
+          }
+          flushPersist();
+          renderFull();
+        } else if (action === 'owner-export-csv') {
+          if (!isOwnerAuthorized()) return;
+          var csvLines = ['ID,Status,Type,Plan,Email,Method,CollectedUSD,AfterTrialUSD,Promo,CreatedAt'];
+          for (var ci = 0; ci < state.sales.length; ci += 1) {
+            var sr = state.sales[ci];
+            csvLines.push([
+              sr.id, sr.status, sr.type, sr.planName, sr.email, sr.method,
+              sr.usdValue, sr.afterTrialUsd, sr.promoCode || '', sr.createdAtIso || sr.createdAt
+            ].map(csvCellSafe).join(','));
+          }
+          recordAudit('Exported CSV', state.sales.length + ' rows');
+          flushPersist();
+          downloadTextSafe('studypulse-sales-' + getTodayKey() + '.csv', csvLines.join('\n'), 'text/csv;charset=utf-8', 'Exported sales CSV');
+        } else if (action === 'owner-export-backup') {
+          if (!isOwnerAuthorized()) return;
+          var snap = buildPersistSnapshot();
+          delete snap.ownerPinSalt;
+          delete snap.ownerPinHash;
+          recordAudit('Exported backup', 'JSON snapshot (no passcode hash)');
+          flushPersist();
+          downloadTextSafe('studypulse-backup-' + getTodayKey() + '.json', JSON.stringify(snap, null, 2), 'application/json;charset=utf-8', 'Exported backup JSON');
+        } else if (action === 'toggle-promo') {
+          if (!isOwnerAuthorized()) return;
+          var pCode = sanitizeText(el.getAttribute('data-code'), 24).toUpperCase();
+          for (var pi = 0; pi < state.promoCodes.length; pi += 1) {
+            if (state.promoCodes[pi].code === pCode) {
+              state.promoCodes[pi].active = !state.promoCodes[pi].active;
+              recordAudit('Toggled promo', pCode + ' → ' + (state.promoCodes[pi].active ? 'Active' : 'Paused'));
+              showToast(pCode + ' ' + (state.promoCodes[pi].active ? 'activated' : 'paused'));
+              break;
+            }
+          }
+          flushPersist();
+          renderOwnerTabsAndBody();
+        } else if (action === 'delete-promo') {
+          if (!isOwnerAuthorized()) return;
+          var dpCode = sanitizeText(el.getAttribute('data-code'), 24).toUpperCase();
+          state.promoCodes = state.promoCodes.filter(function (p) { return p.code !== dpCode; });
+          recordAudit('Deleted promo', dpCode);
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Deleted promo ' + dpCode);
+        } else if (action === 'reset-headline') {
+          if (!isOwnerAuthorized()) return;
+          state.customHeroHeadline = false;
+          state.heroHeadline = UI_TRANSLATIONS.en.heroTitle;
+          recordAudit('Reset headline', 'Restored default hero headline');
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Hero headline restored to default');
+        } else if (action === 'delete-custom-formula') {
+          if (!isOwnerAuthorized()) return;
+          var dfId = el.getAttribute('data-id');
+          state.customFormulas = state.customFormulas.filter(function (f) { return f.id !== dfId; });
+          if (state.activeFormulaId === dfId) state.activeFormulaId = null;
+          recordAudit('Deleted custom formula', dfId);
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Deleted custom formula');
+        } else if (action === 'delete-custom-lesson') {
+          if (!isOwnerAuthorized()) return;
+          var dlId = el.getAttribute('data-id');
+          state.customLessons = state.customLessons.filter(function (l) { return l.id !== dlId; });
+          recordAudit('Deleted custom lesson', dlId);
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Deleted custom lesson');
+        } else if (action === 'confirm-clear-metrics-ask') {
+          if (!isOwnerAuthorized()) return;
+          state.confirmClearMetrics = true;
+          renderOwnerTabsAndBody();
+        } else if (action === 'confirm-clear-metrics-cancel') {
+          if (!isOwnerAuthorized()) return;
+          state.confirmClearMetrics = false;
+          renderOwnerTabsAndBody();
+        } else if (action === 'confirm-clear-metrics-yes') {
+          if (!isOwnerAuthorized()) return;
+          state.sales = [];
+          state.telemetry = createEmptyTelemetry();
+          state.runsUsedToday = 0;
+          state.confirmClearMetrics = false;
+          recordAudit('Cleared metrics & sales', 'Reset real counters and sales log to 0');
+          flushPersist();
+          renderFull();
+          showToast('Real metrics & sales cleared to 0');
         } else if (action === 'set-output-tab') {
           clearExamTimer();
           state.examMode = false;
@@ -9874,6 +10783,7 @@
           state.masteredIds = createSafeMap();
           state.quizAnswers = createSafeMap();
           if (!hasProAccess()) state.runsUsedToday += 1;
+          recordTelemetry('kit', { subject: state.kit.detectedSubject });
           flushPersist();
           renderWorkspaceAfterKitChange();
           var totalF = (state.kit.matchedFormulaIds || []).length + (state.kit.extractedFormulas || []).length;
@@ -9887,11 +10797,12 @@
         } else if (action === 'copy-sheet') {
           copyTextSafe(buildPlainSheetText(), 'Explained study guide copied to clipboard');
         } else if (action === 'share-site') {
+          recordTelemetry('share');
           var shareUrl = (window.location.origin && window.location.origin !== 'null')
             ? (window.location.origin + window.location.pathname)
             : 'https://senthilpandian30-cpu.github.io/study-pulse/';
           var shareTitle = getDisplayBrand() + ' · Powered by Sany Ltd';
-          var shareText = 'Master ' + CURRICULUM_STATS.subjects + ' world subjects (' + CURRICULUM_STATS.lessons + ' lessons) in ' + LANGUAGE_COUNT + ' languages — turn notes into clear study kits & flashcards free, and unlock ' + FORMULA_VAULT.length + ' formulas + ' + SOLVER_COUNT + ' live solvers free for 7 days.';
+          var shareText = 'Master ' + getCurriculumStats().subjects + ' world subjects (' + getCurriculumStats().lessons + ' lessons) in ' + LANGUAGE_COUNT + ' languages — turn notes into clear study kits & flashcards free, and unlock ' + getAllFormulas().length + ' formulas + ' + SOLVER_COUNT + ' live solvers free for 7 days.';
           try {
             if (navigator && typeof navigator.share === 'function') {
               navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch(function () {});
@@ -9906,6 +10817,7 @@
             openUpgradeModal('Printable study-guide export is free during your 7-day Pro trial.');
             return;
           }
+          recordTelemetry('export');
           downloadHtmlSafe('studypulse-explained-guide.html', buildPrintableHtml(), 'Downloaded printable explained guide');
         } else if (action === 'flip-card') {
           state.cardFlipped = !state.cardFlipped;
@@ -9937,6 +10849,7 @@
           var oidx = Number(el.getAttribute('data-oidx'));
           if (!isSafeKey(qid) || !Number.isInteger(oidx) || oidx < 0 || oidx > 3) return;
           state.quizAnswers[qid] = oidx;
+          recordTelemetry('quiz');
 
           if (state.examMode) {
             var allQ = state.kit.quiz || [];
@@ -10040,7 +10953,7 @@
           state = createInitialState();
           flushPersist();
           renderFull();
-          showToast('All demo data restored to defaults');
+          showToast('All data reset to clean zero defaults');
         }
       });
 
@@ -10056,6 +10969,7 @@
         if (action === 'set-language') {
           if (Object.prototype.hasOwnProperty.call(LANGUAGES, el.value)) {
             state.lang = el.value;
+            recordTelemetry('lang', { lang: el.value });
             flushPersist();
             syncDocumentLanguage();
             renderFull();
@@ -10072,6 +10986,67 @@
             renderFull();
             showToast('Prices updated to ' + el.value);
           }
+        } else if (action === 'toggle-announcement') {
+          if (!isOwnerAuthorized()) return;
+          state.announcementEnabled = Boolean(el.checked);
+          recordAudit('Announcement banner', state.announcementEnabled ? 'Enabled' : 'Disabled');
+          flushPersist();
+          showToast(state.announcementEnabled ? 'Announcement banner enabled' : 'Announcement banner hidden');
+        } else if (action === 'studio-subject-change') {
+          if (!isOwnerAuthorized()) return;
+          var chSel = document.getElementById('cl-chapter');
+          var sTarget = findCurriculumSubject(el.value);
+          if (chSel && sTarget) {
+            chSel.innerHTML = sTarget.chapters.map(function (ch) {
+              return '<option value="' + escapeHtml(ch.id) + '">' + escapeHtml(ch.title) + '</option>';
+            }).join('');
+          }
+        } else if (action === 'owner-import-backup') {
+          if (!isOwnerAuthorized()) return;
+          var file = el.files && el.files[0];
+          if (!file) return;
+          if (file.size > 500000) {
+            showToast('Backup file exceeds 500 KB limit', 'error');
+            el.value = '';
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function () {
+            try {
+              var parsed = stripProtoKeys(JSON.parse(String(reader.result || '{}')));
+              if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+              if (Array.isArray(parsed.sales)) state.sales = sanitizeSalesList(parsed.sales);
+              if (parsed.telemetry) state.telemetry = sanitizeTelemetry(parsed.telemetry);
+              if (Array.isArray(parsed.promoCodes)) state.promoCodes = sanitizePromoList(parsed.promoCodes);
+              if (Array.isArray(parsed.customFormulas)) state.customFormulas = sanitizeCustomFormulas(parsed.customFormulas);
+              if (Array.isArray(parsed.customLessons)) state.customLessons = sanitizeCustomLessons(parsed.customLessons);
+              if (parsed.planPricesUsd && typeof parsed.planPricesUsd === 'object') {
+                state.planPricesUsd = {
+                  monthly: Math.min(999, Math.max(1, Number(parsed.planPricesUsd.monthly) || 5)),
+                  exam: Math.min(999, Math.max(1, Number(parsed.planPricesUsd.exam) || 9)),
+                  yearly: Math.min(999, Math.max(1, Number(parsed.planPricesUsd.yearly) || 29))
+                };
+              }
+              if (parsed.paymentLinks && typeof parsed.paymentLinks === 'object') {
+                state.paymentLinks = {
+                  monthly: isValidHttpsUrl(parsed.paymentLinks.monthly) ? String(parsed.paymentLinks.monthly).trim() : '',
+                  exam: isValidHttpsUrl(parsed.paymentLinks.exam) ? String(parsed.paymentLinks.exam).trim() : '',
+                  yearly: isValidHttpsUrl(parsed.paymentLinks.yearly) ? String(parsed.paymentLinks.yearly).trim() : ''
+                };
+              }
+              if (typeof parsed.brandName === 'string' && parsed.brandName.trim()) state.brandName = sanitizeText(parsed.brandName, 40);
+              if (typeof parsed.announcementText === 'string') state.announcementText = sanitizeText(parsed.announcementText, 180);
+              if (typeof parsed.announcementEnabled === 'boolean') state.announcementEnabled = parsed.announcementEnabled;
+              recordAudit('Imported backup', 'Restored JSON snapshot');
+              flushPersist();
+              renderFull();
+              showToast('Backup restored successfully');
+            } catch (_) {
+              showToast('Could not import backup — invalid JSON file', 'error');
+            }
+            el.value = '';
+          };
+          reader.readAsText(file);
         } else if (action === 'toggle-ads') {
           if (!isOwnerAuthorized()) return;
           state.adsEnabled = Boolean(el.checked);
@@ -10107,6 +11082,13 @@
         if (isOwnerAuthorized()) resetOwnerIdleTimer();
         var el = e.target;
         if (!el) return;
+        if (el.id === 'owner-sales-search') {
+          if (!isOwnerAuthorized()) return;
+          state.salesQuery = sanitizeText(el.value, 80);
+          var slRoot = document.getElementById('owner-sales-list-root');
+          if (slRoot) slRoot.innerHTML = renderFilteredSalesRowsHtml();
+          return;
+        }
         if (el.id === 'curriculum-search-input') {
           state.curriculumQuery = sanitizeText(el.value, 120);
           var cClrBtn = document.getElementById('curriculum-clear-btn');
@@ -10171,6 +11153,10 @@
               updateCalcDomOnly();
             });
           }
+        } else if (action === 'edit-announcement') {
+          if (!isOwnerAuthorized()) return;
+          state.announcementText = sanitizeText(el.value, 180);
+          schedulePersist();
         } else if (action === 'edit-brand') {
           if (!isOwnerAuthorized()) return;
           var bField = el.getAttribute('data-field');
@@ -10214,6 +11200,7 @@
             state.ownerAuthOpen = false;
             state.ownerAuthError = '';
             state.mode = 'owner';
+            recordAudit('Owner unlocked', 'Authenticated via passcode');
             flushPersist();
             resetOwnerIdleTimer();
             renderFull();
@@ -10229,6 +11216,7 @@
               var left = MAX_AUTH_ATTEMPTS - state.ownerFailCount;
               state.ownerAuthError = 'Incorrect passcode (' + left + ' attempt' + (left === 1 ? '' : 's') + ' left before cooldown).';
             }
+            recordAudit('Failed unlock attempt', 'Attempts: ' + state.ownerFailCount);
             flushPersist();
             renderAuthModalSlot();
             window.setTimeout(function () {
@@ -10266,6 +11254,7 @@
           state.ownerPinHash = derivePinDigest(newPin, freshSalt);
           state.ownerFailCount = 0;
           state.ownerLockoutUntil = 0;
+          recordAudit('Passcode rotated', 'Updated owner passcode with fresh salt');
           flushPersist();
           if (curPinEl) curPinEl.value = '';
           if (newPinEl) newPinEl.value = '';
@@ -10274,17 +11263,141 @@
           return;
         }
 
+        if (form.id === 'owner-pricing-form') {
+          e.preventDefault();
+          if (!isOwnerAuthorized()) return;
+          var pfd = new FormData(form);
+          var nextPrices = { monthly: 5, exam: 9, yearly: 29 };
+          var nextLinks = { monthly: '', exam: '', yearly: '' };
+          for (var pli = 0; pli < PLANS.length; pli += 1) {
+            var pid = PLANS[pli].id;
+            var rawP = Number(pfd.get('price_' + pid));
+            nextPrices[pid] = (isFinite(rawP) && rawP >= 1 && rawP <= 999) ? Math.round(rawP * 100) / 100 : getPlanPriceUsd(PLANS[pli]);
+            var rawL = String(pfd.get('link_' + pid) || '').trim();
+            if (rawL && !isValidHttpsUrl(rawL)) {
+              showToast('Checkout link for ' + PLANS[pli].name + ' must start with https://', 'error');
+              return;
+            }
+            nextLinks[pid] = rawL;
+          }
+          state.planPricesUsd = nextPrices;
+          state.paymentLinks = nextLinks;
+          recordAudit('Updated pricing', 'Monthly $' + nextPrices.monthly + ' · Exam $' + nextPrices.exam + ' · Yearly $' + nextPrices.yearly);
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Saved live pricing across 160 currencies');
+          return;
+        }
+
+        if (form.id === 'owner-promo-form') {
+          e.preventDefault();
+          if (!isOwnerAuthorized()) return;
+          var rfd = new FormData(form);
+          var newCode = sanitizeText(rfd.get('code') || '', 20).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          var newPct = Math.min(90, Math.max(5, Math.floor(Number(rfd.get('pct')) || 0)));
+          var newMax = Math.min(100000, Math.max(0, Math.floor(Number(rfd.get('maxUses')) || 0)));
+          if (newCode.length < 3) {
+            showToast('Promo code needs at least 3 letters/numbers', 'warning');
+            return;
+          }
+          state.promoCodes = state.promoCodes.filter(function (p) { return p.code !== newCode; });
+          state.promoCodes.unshift({ code: newCode, discountPct: newPct, active: true, uses: 0, maxUses: newMax });
+          recordAudit('Added promo code', newCode + ' (' + newPct + '% off)');
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Added promo code ' + newCode);
+          return;
+        }
+
+        if (form.id === 'owner-formula-form') {
+          e.preventDefault();
+          if (!isOwnerAuthorized()) return;
+          var ffd = new FormData(form);
+          var fTitle = sanitizeText(ffd.get('title') || '', 80);
+          var fExpr = sanitizeText(ffd.get('formula') || '', 160);
+          var fSubj = SUBJECTS.slice(1).indexOf(String(ffd.get('subject') || '')) >= 0 ? String(ffd.get('subject')) : 'Physics';
+          var fVarsRaw = String(ffd.get('variables') || '').split(/\r?\n/);
+          var fVars = [];
+          for (var vi = 0; vi < fVarsRaw.length; vi += 1) {
+            var line = fVarsRaw[vi].trim();
+            if (!line) continue;
+            var colon = line.indexOf(':');
+            if (colon > 0) {
+              fVars.push({ sym: sanitizeText(line.slice(0, colon), 24), desc: sanitizeText(line.slice(colon + 1), 120) });
+            } else {
+              fVars.push({ sym: 'Term', desc: sanitizeText(line, 120) });
+            }
+          }
+          var fSteps = String(ffd.get('derivation') || '').split(/\r?\n/).map(function (st) { return sanitizeText(st, 240); }).filter(Boolean);
+          if (!fTitle || !fExpr || fSteps.length === 0) {
+            showToast('Enter title, formula, and at least one derivation step', 'warning');
+            return;
+          }
+          var fId = 'custom-f-' + Date.now().toString(36);
+          state.customFormulas.unshift({
+            id: fId,
+            subject: fSubj,
+            title: fTitle,
+            formula: fExpr,
+            keywords: [fTitle.toLowerCase(), fExpr.toLowerCase()],
+            variables: fVars.length ? fVars : [{ sym: 'Formula', desc: fExpr }],
+            derivation: fSteps,
+            example: sanitizeText(ffd.get('example') || '', 240) || ('Apply ' + fExpr + ' directly.'),
+            examTrap: sanitizeText(ffd.get('examTrap') || '', 240) || 'Check units and signs carefully.',
+            isCustom: true
+          });
+          recordAudit('Published custom formula', fTitle + ' (' + fSubj + ')');
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Published formula: ' + fTitle);
+          return;
+        }
+
+        if (form.id === 'owner-lesson-form') {
+          e.preventDefault();
+          if (!isOwnerAuthorized()) return;
+          var lfd = new FormData(form);
+          var lSubjId = sanitizeText(lfd.get('subjectId') || '', 32);
+          var lChapId = sanitizeText(lfd.get('chapterId') || '', 32);
+          var lTitle = sanitizeText(lfd.get('title') || '', 90);
+          var lSummary = sanitizeText(lfd.get('summary') || '', 280);
+          if (!findCurriculumSubject(lSubjId) || !lChapId || !lTitle || !lSummary) {
+            showToast('Fill in subject, chapter, title, and summary', 'warning');
+            return;
+          }
+          var lId = 'custom-l-' + Date.now().toString(36);
+          state.customLessons.unshift({
+            id: lId,
+            subjectId: lSubjId,
+            chapterId: lChapId,
+            title: lTitle,
+            summary: lSummary,
+            example: sanitizeText(lfd.get('example') || '', 240) || 'Apply this lesson to one concrete scenario.',
+            tip: sanitizeText(lfd.get('tip') || '', 240) || 'Recall the key idea in your own words.'
+          });
+          recordAudit('Published custom lesson', lTitle);
+          flushPersist();
+          renderOwnerTabsAndBody();
+          showToast('Published lesson: ' + lTitle);
+          return;
+        }
+
         if (form.id === 'promo-form') {
           e.preventDefault();
           var code = sanitizeText(state.promoInput, 32).toUpperCase();
           state.promoInput = code;
-          if (code === 'PASS20') {
+          var matchedPromo = findActivePromo(code);
+          if (matchedPromo) {
             state.promoApplied = true;
+            state.appliedPromoCode = matchedPromo.code;
+            state.appliedPromoPct = matchedPromo.discountPct;
             state.promoError = '';
-            showToast('PASS20 applied — 20% off after trial');
+            showToast(matchedPromo.code + ' applied — ' + matchedPromo.discountPct + '% off after trial');
           } else {
             state.promoApplied = false;
-            state.promoError = 'Try code PASS20 for 20% off after your free week.';
+            state.appliedPromoCode = '';
+            state.appliedPromoPct = 0;
+            state.promoError = 'Code not found, paused, or usage limit reached.';
           }
           renderModalSlot();
         } else if (form.id === 'upgrade-form') {
@@ -10299,31 +11412,57 @@
           }
 
           var plan = getPlan(state.selectedPlanId);
-          var afterUsd = Math.round(plan.usdValue * (state.promoApplied ? 0.8 : 1) * 100) / 100;
-          var trialId = 'TRL-' + (913 + state.sales.length);
+          var promoPct = state.appliedPromoPct > 0 ? state.appliedPromoPct : 0;
+          var promoCode = state.appliedPromoCode || '';
+          var mult = promoPct > 0 ? (1 - promoPct / 100) : 1;
+          var afterUsd = Math.round(getPlanPriceUsd(plan) * mult * 100) / 100;
+          var summaryNow = getSalesSummary();
+          var trialId = 'TRL-' + String(summaryNow.nextTrialSeq).padStart(3, '0');
+          var nowIso = new Date().toISOString();
+          var endsIso = new Date(Date.now() + 7 * 86400000).toISOString();
+
+          if (promoCode) {
+            for (var pmi = 0; pmi < state.promoCodes.length; pmi += 1) {
+              if (state.promoCodes[pmi].code === promoCode) {
+                state.promoCodes[pmi].uses += 1;
+                break;
+              }
+            }
+            recordTelemetry('promo');
+          }
 
           state.tier = 'trial';
           state.sales.unshift({
             id: trialId,
             type: '7-Day Trial',
+            status: 'active',
+            planId: plan.id,
             planName: plan.name,
             email: email,
             method: method,
             usdValue: 0,
             afterTrialUsd: afterUsd,
-            createdAt: 'Active trial · Just now'
+            promoCode: promoCode,
+            discountPct: promoPct,
+            createdAtIso: nowIso,
+            trialEndsIso: endsIso,
+            createdAt: formatShortDateTime(nowIso)
           });
           if (state.sales.length > MAX_SALES_LOG) {
             state.sales = state.sales.slice(0, MAX_SALES_LOG);
           }
+          recordTelemetry('trial', { planId: plan.id });
+          recordAudit('Trial started', trialId + ' · ' + email + ' (' + plan.name + ')');
           state.upgradeReceipt = { id: trialId, method: method, planName: plan.name };
           state.promoApplied = false;
+          state.appliedPromoCode = '';
+          state.appliedPromoPct = 0;
           state.promoInput = '';
           state.modalEmail = '';
           flushPersist();
           renderTierChange();
           renderModalSlot();
-          showToast('7-day free trial activated (demo)');
+          showToast('7-day free trial activated — Welcome to Pro!');
         }
       });
 
@@ -10380,6 +11519,7 @@
         }
       });
 
+      recordTelemetry('visit', { lang: state.lang });
       renderFull();
       if (window.location.hash === '#owner' || (window.location.search && window.location.search.indexOf('owner=1') >= 0)) {
         try {
