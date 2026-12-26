@@ -1,7 +1,7 @@
 {
   "name": "Study Pulse — Powered by Sany Ltd",
   "short_name": "Study Pulse",
-  "description": "Master every subject, ace every exam — 18 world subjects (108 chapters, 469 lessons), 183 languages, 160 currencies, plus 60 formulas & 20 live solvers free for 7 days.",
+  "description": "Master every subject, ace every exam — 18 world subjects (108 chapters, 469 lessons), 183 languages, 60 formulas, step-by-step derivations & 20 live solvers, 100% free.",
   "start_url": "/study-pulse/",
   "scope": "/study-pulse/",
   "display": "standalone",
